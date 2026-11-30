@@ -19,6 +19,8 @@ export const defaultMenuSections = [
     departments: ['executive'],
     items: [
       { id: 'ceo-dashboard', icon: 'monitoring', label: 'CEO 전략 대시보드', roles: ['EXECUTIVE'] },
+      { id: 'cfo-dashboard', icon: 'account_balance', label: 'CFO 재무관리', roles: ['EXECUTIVE'] },
+      { id: 'personal-task-board', icon: 'checklist', label: '개인 업무 관리', roles: ['EXECUTIVE'] },
     ],
   },
   {
@@ -27,8 +29,9 @@ export const defaultMenuSections = [
     group: 'executive',
     departments: ['manager'],
     items: [
+      { id: 'cash-position', icon: 'sync_alt', label: '자금 현황 (한눈에)', roles: ['EXECUTIVE', 'MANAGER'] },
       { id: 'cash-flow', icon: 'account_balance_wallet', label: '현금 흐름', roles: ['EXECUTIVE'] },
-      { id: 'payment-approval', icon: 'approval', label: '입출금 결재 관리', roles: ['EXECUTIVE', 'MANAGER'] },
+      { id: 'e-approval', icon: 'approval', label: '지출결의 결재함', roles: ['EXECUTIVE', 'MANAGER'] },
       { id: 'debts', icon: 'credit_score', label: '대출 / 부채', roles: ['EXECUTIVE'] },
       { id: 'operating-expenses', icon: 'receipt_long', label: '운영 비용', roles: ['EXECUTIVE'] },
       { id: 'support-programs', icon: 'volunteer_activism', label: '지원사업 현황', roles: ['EXECUTIVE'] },
@@ -42,7 +45,9 @@ export const defaultMenuSections = [
     items: [
       { id: 'profit-management', icon: 'trending_up', label: 'BEP / 손익 시뮬레이션', roles: ['EXECUTIVE'] },
       { id: 'product-cost', icon: 'calculate', label: '제품 원가 관리', roles: ['EXECUTIVE', 'MANAGER'] },
+      { id: 'supply-price', icon: 'sell', label: '공급가 (오프라인)', roles: ['EXECUTIVE', 'MANAGER'] },
       { id: 'customer-intelligence', icon: 'insights', label: '고객 가치 분석', roles: ['EXECUTIVE'] },
+      { id: 'customer-crm', icon: 'campaign', label: '구매주기 마케팅 (실행)', roles: ['EXECUTIVE', 'MANAGER', 'EMPLOYEE'] },
     ],
   },
   {
@@ -57,19 +62,51 @@ export const defaultMenuSections = [
     ],
   },
   {
+    id: 'hr-management',
+    title: '인사 관리',
+    group: 'staff',
+    departments: ['all'],
+    items: [
+      { id: 'hr-roster', icon: 'badge', label: '직원 명부 · 인사카드', roles: ['EXECUTIVE', 'HR_MANAGER'] },
+      { id: 'attendance-admin', icon: 'schedule', label: '근태 관리', roles: ['EXECUTIVE', 'HR_MANAGER'] },
+      { id: 'payroll', icon: 'payments', label: '급여 · 임금 지급', roles: ['EXECUTIVE', 'HR_MANAGER'] },
+      { id: 'hr-leave', icon: 'beach_access', label: '휴가 · 연차 관리', roles: ['EXECUTIVE', 'HR_MANAGER'] },
+    ],
+  },
+  {
     id: 'common',
     title: '공통',
     group: 'staff',
     departments: ['all'],
     items: [
       { id: 'platform', icon: 'apps', label: '업무 홈', roles: ['EXECUTIVE', 'MANAGER', 'EMPLOYEE'], emphasis: true },
+      { id: 'control-tower', icon: 'space_dashboard', label: '종합 상황판', roles: ['EXECUTIVE', 'MANAGER', 'EMPLOYEE'] },
+      { id: 'agent-activity', icon: 'smart_toy', label: 'AI 에이전트 활동', roles: ['EXECUTIVE', 'MANAGER', 'EMPLOYEE', 'HR_MANAGER'] },
+
+      { id: 'agent-control-room', icon: 'monitoring', label: 'AI 관제실', roles: ['EXECUTIVE', 'MANAGER', 'EMPLOYEE', 'HR_MANAGER'] },
+      { id: 'contact-log', icon: 'forum', label: '상담·미팅 기록', roles: ['EXECUTIVE', 'MANAGER', 'EMPLOYEE', 'HR_MANAGER'] },
+      { id: 'group-buy', icon: 'groups_3', label: 'AI 공동구매', roles: ['EXECUTIVE', 'MANAGER', 'EMPLOYEE', 'HR_MANAGER'] },
+      { id: 'my-memo', icon: 'edit_note', label: '내 업무 메모', roles: ['EXECUTIVE', 'MANAGER', 'EMPLOYEE'] },
+      { id: 'weekly-biz-report', icon: 'summarize', label: '주간 업무 보고', roles: ['EXECUTIVE', 'MANAGER', 'EMPLOYEE'] },
+      { id: 'team-manage', icon: 'groups', label: '팀 관리', roles: ['EXECUTIVE', 'MANAGER'] },
       { id: 'staff-dashboard', icon: 'dashboard', label: '직원 대시보드', roles: ['EXECUTIVE', 'MANAGER', 'EMPLOYEE'] },
       { id: 'staff-work-report', icon: 'assignment_add', label: '업무 보고', roles: ['EXECUTIVE', 'MANAGER', 'EMPLOYEE'], personal: true, personalSuffix: '업무 보고' },
       { id: 'staff-project-status', icon: 'view_timeline', label: '프로젝트 현황', roles: ['EXECUTIVE', 'MANAGER', 'EMPLOYEE'], personal: true, personalSuffix: '프로젝트 현황' },
       { id: 'brand-health', icon: 'storefront', label: '브랜드 사업 현황', roles: ['EXECUTIVE', 'MANAGER', 'EMPLOYEE'] },
       { id: 'field-data-input', icon: 'edit_note', label: '실무 입력 (매출·광고비·재고·비용)', roles: ['EXECUTIVE', 'MANAGER', 'EMPLOYEE'] },
       { id: 'work-input', icon: 'edit_note', label: '내 업무 입력', roles: ['EXECUTIVE', 'MANAGER', 'EMPLOYEE'], personal: true },
-      { id: 'payment-request', icon: 'request_page', label: '지출결의 / 기안서', roles: ['EXECUTIVE', 'MANAGER', 'EMPLOYEE'] },
+      { id: 'e-approval', icon: 'approval', label: '지출결의 (전자결재)', roles: ['EXECUTIVE', 'MANAGER', 'EMPLOYEE'] },
+      { id: 'hr-leave', icon: 'beach_access', label: '휴가 · 연차 신청', roles: ['EXECUTIVE', 'MANAGER', 'EMPLOYEE'] },
+    ],
+  },
+  {
+    id: 'production-management',
+    title: '생산 관리',
+    group: 'staff',
+    departments: ['all'],
+    items: [
+      { id: 'production-orders', icon: 'factory', label: '발주 관리', roles: ['EXECUTIVE', 'MANAGER', 'EMPLOYEE'] },
+      { id: 'production-costs', icon: 'price_change', label: '원가 추적', roles: ['EXECUTIVE', 'MANAGER', 'EMPLOYEE'] },
     ],
   },
   {
@@ -84,6 +121,8 @@ export const defaultMenuSections = [
       { id: 'channel-credentials', icon: 'encrypted', label: '채널 계정 관리', roles: ['EXECUTIVE', 'MANAGER'] },
       { id: 'inventory', icon: 'warehouse', label: '재고 현황', roles: ['EXECUTIVE', 'MANAGER', 'EMPLOYEE'] },
       { id: 'product-movement', icon: 'inventory', label: '제품 출입고', roles: ['EXECUTIVE', 'MANAGER', 'EMPLOYEE'] },
+      { id: 'inventory-flow', icon: 'sync_alt', label: '입출고 관리', roles: ['EXECUTIVE', 'MANAGER', 'EMPLOYEE'] },
+      { id: 'inventory-forecast', icon: 'query_stats', label: '재고 예측', roles: ['EXECUTIVE', 'MANAGER', 'EMPLOYEE'] },
       { id: 'partners', icon: 'groups', label: '거래처 관리', roles: ['EXECUTIVE', 'MANAGER'] },
       { id: 'partner-payment', icon: 'account_balance', label: '입출금 관리', roles: ['EXECUTIVE', 'MANAGER'] },
       { id: 'settlement-schedule', icon: 'payments', label: '거래처별 정산 예정현황', roles: ['EXECUTIVE', 'MANAGER', 'EMPLOYEE'] },
@@ -95,6 +134,7 @@ export const defaultMenuSections = [
     group: 'staff',
     departments: ['all'],
     items: [
+      { id: 'kpi-performance', icon: 'military_tech', label: 'KPI 성과급', roles: ['EXECUTIVE', 'MANAGER'] },
       { id: 'incentive-online', icon: 'bar_chart', label: '온라인 성과', roles: ['EXECUTIVE', 'MANAGER'] },
       { id: 'incentive-clients', icon: 'handshake', label: '거래처 성과', roles: ['EXECUTIVE', 'MANAGER'] },
       { id: 'incentive-summary', icon: 'payments', label: '직원별 예상 인센티브', roles: ['EXECUTIVE', 'MANAGER', 'EMPLOYEE'] },
@@ -111,12 +151,11 @@ export const defaultMenuSections = [
 
   {
     id: 'marketing',
-    title: '마케팅',
+    title: '프로젝트',
     group: 'staff',
     departments: ['marketing'],
     items: [
-      { id: 'marketing-projects', icon: 'view_kanban', label: '마케팅 프로젝트', roles: ['EXECUTIVE', 'MANAGER', 'EMPLOYEE'] },
-      { id: 'promotion-margin', icon: 'sell', label: '프로모션 마진', roles: ['EXECUTIVE', 'MANAGER', 'EMPLOYEE'] },
+      { id: 'promotion-margin', icon: 'sell', label: '실시간 프로젝트', roles: ['EXECUTIVE', 'MANAGER', 'EMPLOYEE'] },
       { id: 'promotion-history', icon: 'receipt_long', label: '프로모션 내역', roles: ['EXECUTIVE', 'MANAGER', 'EMPLOYEE'] },
       { id: 'ad-performance', icon: 'campaign', label: '광고 성과', roles: ['EXECUTIVE', 'MANAGER', 'EMPLOYEE'] },
       { id: 'marketing-agent', icon: 'auto_awesome', label: '마케팅 에이전트', roles: ['EXECUTIVE', 'MANAGER', 'EMPLOYEE'] },
@@ -185,6 +224,7 @@ const roleLabels = {
   EXECUTIVE: '대표 / 임원',
   MANAGER: '관리자',
   EMPLOYEE: '직원',
+  HR_MANAGER: '인사담당자',
 }
 
 function normalizeDepartment(value) {
@@ -217,38 +257,17 @@ function MenuLabel({ isExpanded, children }) {
   )
 }
 
-function getInitialCollapsed() {
+function getMenuOverrides() {
   try {
-    const saved = localStorage.getItem('sidebar_collapsed_sections')
-    if (saved) return JSON.parse(saved)
-  } catch {}
-  return {}
+    const saved = localStorage.getItem('menu_config_overrides')
+    return saved ? JSON.parse(saved) : {}
+  } catch {
+    return {}
+  }
 }
 
-export default function Sidebar({
-  isExpanded,
-  onToggle,
-  activePage,
-  onNavigate,
-  username,
-  displayName,
-  department,
-  role = 'EXECUTIVE',
-  onLogout,
-  allowedMenuSections = null,
-}) {
-  const [collapsed, setCollapsed] = useState(getInitialCollapsed)
+export function useVisibleMenuSections({ role = 'EXECUTIVE', department, allowedMenuSections = null }) {
   const [, setMenuVersion] = useState(0)
-  const personalBaseLabel = displayName || username || '내'
-
-  function getMenuOverrides() {
-    try {
-      const saved = localStorage.getItem('menu_config_overrides')
-      return saved ? JSON.parse(saved) : {}
-    } catch {
-      return {}
-    }
-  }
 
   useEffect(() => {
     const refresh = () => setMenuVersion((v) => v + 1)
@@ -278,21 +297,13 @@ export default function Sidebar({
       .catch(() => {})
   }, [])
 
-  function toggleSection(title) {
-    setCollapsed((prev) => {
-      const next = { ...prev, [title]: !prev[title] }
-      try { localStorage.setItem('sidebar_collapsed_sections', JSON.stringify(next)) } catch {}
-      return next
-    })
-  }
-
   const allowedMenuIds = role === 'EXECUTIVE'
     ? null
     : getAllowedMenus(parseAccessPermissions(allowedMenuSections))
   const hasItemLevelPermissions = Array.isArray(allowedMenuIds)
   const overrides = getMenuOverrides()
 
-  const visibleSections = getOrderedMenuSections()
+  return getOrderedMenuSections()
     .map((section) => {
       const sectionOverride = overrides[section.id] || {}
       if (sectionOverride.deleted || sectionOverride.hidden) return null
@@ -310,7 +321,9 @@ export default function Sidebar({
           return merged
         })
         .filter(Boolean)
-        .filter((item) => item.roles.includes(role) || (hasItemLevelPermissions && isItemAllowed(item.id, allowedMenuIds)))
+        .filter((item) => item.roles.includes(role)
+          || (role === 'HR_MANAGER' && item.roles.includes('EMPLOYEE'))
+          || (hasItemLevelPermissions && isItemAllowed(item.id, allowedMenuIds)))
 
       if (hasItemLevelPermissions) {
         items = items.filter((item) => isItemAllowed(item.id, allowedMenuIds))
@@ -320,32 +333,49 @@ export default function Sidebar({
       return { ...sectionWithOverride, items }
     })
     .filter(Boolean)
+}
 
-  const executiveSections = visibleSections.filter((section) => section.group === 'executive')
-  const staffSections = visibleSections.filter((section) => section.group === 'staff')
-  const systemSections = visibleSections.filter((section) => section.group === 'system')
-  const showExecutiveGroup = executiveSections.length > 0
-  const showStaffGroup = staffSections.length > 0
+export default function Sidebar({
+  isExpanded,
+  onToggle,
+  activePage,
+  onNavigate,
+  username,
+  displayName,
+  department,
+  role = 'EXECUTIVE',
+  onLogout,
+  sections = [],
+  activeSectionId = null,
+}) {
+  const personalBaseLabel = displayName || username || '내'
 
-  function renderSection(section) {
-    const isCollapsed = collapsed[section.title]
-    return (
-      <div key={section.title}>
-        {isExpanded ? (
-          <button type="button" onClick={() => toggleSection(section.title)} className="mb-1 flex w-full items-center justify-between rounded px-4 py-1 transition-colors hover:bg-slate-50">
-            <span className="text-[11px] font-black uppercase tracking-[0.16em] text-slate-400">{section.title}</span>
-            <span className="material-symbols-outlined text-sm text-slate-300 transition-transform duration-200" style={{ transform: isCollapsed ? 'rotate(-90deg)' : 'rotate(0deg)', fontSize: '16px' }}>expand_more</span>
-          </button>
-        ) : null}
+  const activeSection =
+    sections.find((section) => section.id === activeSectionId) ||
+    sections.find((section) => section.items.some((item) => item.id === activePage)) ||
+    sections[0] ||
+    null
 
-        {(!isCollapsed || !isExpanded) && (
+  return (
+    <aside className={`relative z-30 flex h-full shrink-0 flex-col border-r border-slate-200 bg-white text-slate-600 shadow-sm transition-all duration-300 ${isExpanded ? 'w-72' : 'w-20'}`}>
+      <div className={`flex items-center px-3 py-4 ${isExpanded ? 'justify-between' : 'justify-center'}`}>
+        {isExpanded && activeSection && (
+          <span className="truncate px-2 text-[11px] font-black uppercase tracking-[0.16em] text-slate-400">{activeSection.title}</span>
+        )}
+        <button type="button" onClick={onToggle} className="rounded-lg p-2 text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-950" aria-label={isExpanded ? '사이드바 접기' : '사이드바 펼치기'}>
+          <span className="material-symbols-outlined">{isExpanded ? 'menu_open' : 'menu'}</span>
+        </button>
+      </div>
+
+      <nav className="flex-1 overflow-y-auto px-3 py-1">
+        {activeSection && (
           <div className="space-y-1">
-            {section.items.map((item) => {
+            {activeSection.items.map((item) => {
               const isActive = activePage === item.id
               const isBold = item.bold || item.emphasis
               return (
                 <a
-                  key={`${section.title}-${item.id}`}
+                  key={`${activeSection.id}-${item.id}`}
                   href="#"
                   onClick={(event) => {
                     event.preventDefault()
@@ -358,42 +388,6 @@ export default function Sidebar({
                 </a>
               )
             })}
-          </div>
-        )}
-      </div>
-    )
-  }
-
-  return (
-    <aside className={`fixed left-0 top-0 z-50 flex h-full flex-col border-r border-slate-200 bg-white text-slate-600 shadow-sm transition-all duration-300 ${isExpanded ? 'w-72' : 'w-20'}`}>
-      <div className={`flex items-center p-5 ${isExpanded ? 'justify-between' : 'justify-center'}`}>
-        <div className={`min-w-0 ${isExpanded ? 'block' : 'hidden'}`}>
-          <p className="text-xs font-black uppercase tracking-[0.22em] text-sky-600">Naeil Group</p>
-          <h1 className="mt-1 truncate text-lg font-black text-slate-950">Business Platform</h1>
-        </div>
-        <button type="button" onClick={onToggle} className="rounded-lg p-2 text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-950" aria-label={isExpanded ? '사이드바 접기' : '사이드바 펼치기'}>
-          <span className="material-symbols-outlined">{isExpanded ? 'menu_open' : 'menu'}</span>
-        </button>
-      </div>
-
-      <nav className="flex-1 overflow-y-auto px-3 py-2">
-        {showExecutiveGroup && (
-          <div className="space-y-3">
-            {executiveSections.map(renderSection)}
-          </div>
-        )}
-
-        {showStaffGroup && (
-          <div className="mt-4 space-y-3">
-            {staffSections.map(renderSection)}
-          </div>
-        )}
-
-        {systemSections.length > 0 && (
-          <div className="mt-4 space-y-3">
-            {isExpanded && <div className="my-2 border-t border-slate-200" />}
-            {!isExpanded && <div className="my-2 border-t border-slate-200" />}
-            {systemSections.map(renderSection)}
           </div>
         )}
       </nav>

@@ -23,6 +23,7 @@ public class ExecutiveDashboardService {
 
     private final JdbcTemplate jdbcTemplate;
     private final PlayAutoSyncService playAutoSyncService;
+    private final CashFlowForecastBuilder cashFlowForecastBuilder;
     private static final int PRODUCT_FORECAST_MONTHS = 12;
     private static final List<BigDecimal> PRODUCT_FORECAST_GROWTH_FACTORS = List.of(
             BigDecimal.valueOf(0.35),
@@ -493,22 +494,12 @@ public class ExecutiveDashboardService {
     }
 
     public Map<String, Object> getCashFlow(Long companyId) {
-        Map<String, Object> totals = jdbcTemplate.queryForMap("""
-                SELECT
-                    COALESCE(SUM(amount) FILTER (WHERE flow_date = CURRENT_DATE AND flow_type = 'INFLOW'), 0) AS today_inflow,
-                    COALESCE(SUM(amount) FILTER (WHERE flow_date = CURRENT_DATE AND flow_type = 'OUTFLOW'), 0) AS today_outflow,
-                    COALESCE(SUM(amount) FILTER (WHERE flow_date BETWEEN CURRENT_DATE AND CURRENT_DATE + INTERVAL '6 day' AND flow_type = 'INFLOW'), 0) AS week_inflow,
-                    COALESCE(SUM(amount) FILTER (WHERE flow_date BETWEEN CURRENT_DATE AND CURRENT_DATE + INTERVAL '6 day' AND flow_type = 'OUTFLOW'), 0) AS week_outflow,
-                    COALESCE(SUM(amount) FILTER (WHERE date_trunc('month', flow_date) = date_trunc('month', CURRENT_DATE) AND flow_type = 'INFLOW'), 0) AS month_inflow,
-                    COALESCE(SUM(amount) FILTER (WHERE date_trunc('month', flow_date) = date_trunc('month', CURRENT_DATE) AND flow_type = 'OUTFLOW'), 0) AS month_outflow
-                FROM executive_cash_flow
-                WHERE company_id = ?
-                """, companyId);
-
-        Map<String, Object> result = new LinkedHashMap<>();
-        result.put("totals", totals);
-        result.put("expectedCashShortageDate", getExpectedCashShortageDate(companyId));
-        result.put("accounts", queryAccounts(companyId));
+        List<Map<String, Object>> accounts = queryAccounts(companyId);
+        List<Map<String, Object>> receivables = getReceivables(companyId);
+        Map<String, Object> result = new LinkedHashMap<>(cashFlowForecastBuilder.build(
+                companyId, accounts, getOperatingExpenses(companyId), receivables));
+        result.put("accounts", accounts);
+        result.put("receivables", receivables);
         result.put("monthlyFlow", jdbcTemplate.queryForList("""
                 SELECT
                     date_trunc('month', flow_date)::date AS month,
@@ -518,36 +509,6 @@ public class ExecutiveDashboardService {
                 WHERE company_id = ?
                 GROUP BY date_trunc('month', flow_date)::date
                 ORDER BY month
-                """, companyId));
-        result.put("inflows", jdbcTemplate.queryForList("""
-                SELECT *
-                FROM executive_cash_flow
-                WHERE company_id = ? AND flow_type = 'INFLOW'
-                ORDER BY flow_date, amount DESC
-                """, companyId));
-        result.put("outflows", jdbcTemplate.queryForList("""
-                SELECT *
-                FROM executive_cash_flow
-                WHERE company_id = ? AND flow_type = 'OUTFLOW'
-                ORDER BY flow_date, amount DESC
-                """, companyId));
-        result.put("receivables", getReceivables(companyId));
-        result.put("dailyProjection", getDailyCashProjection(companyId));
-        result.put("upcomingOutflows", jdbcTemplate.queryForList("""
-                SELECT *
-                FROM executive_cash_flow
-                WHERE company_id = ? AND flow_type = 'OUTFLOW' AND flow_date >= CURRENT_DATE
-                ORDER BY flow_date, amount DESC
-                LIMIT 8
-                """, companyId));
-        result.put("delayedInflows", jdbcTemplate.queryForList("""
-                SELECT *
-                FROM executive_cash_flow
-                WHERE company_id = ?
-                  AND flow_type = 'INFLOW'
-                  AND flow_date < CURRENT_DATE
-                  AND status NOT IN ('DONE', 'CANCELLED')
-                ORDER BY flow_date, amount DESC
                 """, companyId));
         return result;
     }
@@ -589,7 +550,7 @@ public class ExecutiveDashboardService {
                         company_id, flow_date, flow_type, category, counterparty, amount,
                         status, confidence_level, recurring_rule, source_type, source_key, memo
                     )
-                    VALUES (?, ?, 'INFLOW', '?⑤씪??梨꾨꼸 ?뺤궛', ?, ?, 'EXPECTED', 'EXPECTED', 'NONE',
+                    VALUES (?, ?, 'INFLOW', '온라인 채널 정산', ?, ?, 'EXPECTED', 'EXPECTED', 'NONE',
                             'ONLINE_SETTLEMENT', ?, ?)
                     ON CONFLICT (source_key) DO NOTHING
                     """,
@@ -598,7 +559,7 @@ public class ExecutiveDashboardService {
                     row.get("shop_name"),
                     row.get("settlement_amount"),
                     sourceKey,
-                    "?⑤씪??二쇰Ц " + row.get("order_count") + "嫄?湲곗? ?먮룞 ?앹꽦"
+                    "온라인 주문 " + row.get("order_count") + "건 기준 자동 생성"
             );
 
             if (updated > 0) {
@@ -1067,6 +1028,97 @@ public class ExecutiveDashboardService {
                 """, companyId, user.username());
     }
 
+    /**
+     * 통합 자금현황 — 한 달의 나간 돈(지출)·들어온 돈(입금)을 한 화면에 모은다.
+     * 지출: 확정 현금흐름(OUTFLOW) + 아직 승인 안 된 지출결의(대기).
+     * 입금: 현금흐름(INFLOW) — 온라인 정산 자동연동·컨설팅·수기 포함.
+     */
+    public Map<String, Object> getCashPosition(Long companyId, String month) {
+        LocalDate monthStart;
+        try {
+            java.time.YearMonth ym = java.time.YearMonth.parse(month);
+            monthStart = ym.atDay(1);
+        } catch (Exception e) {
+            monthStart = LocalDate.now().withDayOfMonth(1);
+        }
+        LocalDate monthEnd = monthStart.plusMonths(1).minusDays(1);
+        java.sql.Date start = java.sql.Date.valueOf(monthStart);
+        java.sql.Date end = java.sql.Date.valueOf(monthEnd);
+
+        // 지출 (OUTFLOW) — 현금흐름 + 지출결의 상세 결합
+        List<Map<String, Object>> expenses = jdbcTemplate.queryForList("""
+                SELECT cf.id, cf.flow_date, cf.category, cf.counterparty, cf.amount, cf.status,
+                       cf.confidence_level, cf.source_type, cf.memo,
+                       pr.id AS request_id, pr.purpose, pr.requester_name, pr.department,
+                       pr.evidence_url, pr.expense_category, pr.status AS request_status
+                FROM executive_cash_flow cf
+                LEFT JOIN executive_payment_request pr ON pr.cash_flow_id = cf.id
+                WHERE cf.company_id = ? AND cf.flow_type = 'OUTFLOW'
+                  AND cf.flow_date BETWEEN ? AND ?
+                ORDER BY cf.flow_date, cf.id
+                """, companyId, start, end);
+
+        // 입금 (INFLOW)
+        List<Map<String, Object>> deposits = jdbcTemplate.queryForList("""
+                SELECT id, flow_date, category, counterparty, amount, status,
+                       confidence_level, source_type, memo
+                FROM executive_cash_flow cf
+                WHERE cf.company_id = ? AND cf.flow_type = 'INFLOW'
+                  AND cf.flow_date BETWEEN ? AND ?
+                ORDER BY cf.flow_date, cf.id
+                """, companyId, start, end);
+
+        // 승인 대기 지출결의 (아직 현금흐름에 반영 안 됨)
+        List<Map<String, Object>> pending = jdbcTemplate.queryForList("""
+                SELECT id AS request_id, scheduled_date AS flow_date, expense_category AS category,
+                       counterparty, amount, status, purpose, requester_name, department,
+                       evidence_url, urgent
+                FROM executive_payment_request
+                WHERE company_id = ? AND flow_type = 'OUTFLOW'
+                  AND cash_flow_id IS NULL
+                  AND status NOT IN ('REJECTED', 'CASH_APPLIED')
+                  AND scheduled_date BETWEEN ? AND ?
+                ORDER BY urgent DESC, scheduled_date, id
+                """, companyId, start, end);
+
+        Map<String, Object> sums = jdbcTemplate.queryForMap("""
+                SELECT
+                    COALESCE(SUM(amount) FILTER (WHERE flow_type = 'INFLOW'), 0) AS inflow,
+                    COALESCE(SUM(amount) FILTER (WHERE flow_type = 'OUTFLOW'), 0) AS outflow,
+                    COALESCE(SUM(amount) FILTER (WHERE flow_type = 'INFLOW'
+                        AND (confidence_level = 'CONFIRMED' OR status = 'DONE')), 0) AS confirmed_inflow,
+                    COALESCE(SUM(amount) FILTER (WHERE flow_type = 'OUTFLOW'
+                        AND (confidence_level = 'CONFIRMED' OR status = 'DONE')), 0) AS confirmed_outflow
+                FROM executive_cash_flow
+                WHERE company_id = ? AND flow_date BETWEEN ? AND ?
+                """, companyId, start, end);
+
+        BigDecimal inflow = decimalValue(sums.get("inflow"));
+        BigDecimal outflow = decimalValue(sums.get("outflow"));
+        BigDecimal pendingAmount = pending.stream()
+                .map(p -> decimalValue(p.get("amount")))
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+
+        Map<String, Object> summary = new LinkedHashMap<>();
+        summary.put("inflow", inflow);
+        summary.put("outflow", outflow);
+        summary.put("net", inflow.subtract(outflow));
+        summary.put("confirmedInflow", decimalValue(sums.get("confirmed_inflow")));
+        summary.put("confirmedOutflow", decimalValue(sums.get("confirmed_outflow")));
+        summary.put("pendingApprovalCount", pending.size());
+        summary.put("pendingApprovalAmount", pendingAmount);
+
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("month", monthStart.toString().substring(0, 7));
+        result.put("monthStart", monthStart.toString());
+        result.put("monthEnd", monthEnd.toString());
+        result.put("summary", summary);
+        result.put("expenses", expenses);
+        result.put("deposits", deposits);
+        result.put("pendingApprovals", pending);
+        return result;
+    }
+
     public Map<String, Object> approvePaymentRequest(Long id) {
         Map<String, Object> request = jdbcTemplate.queryForMap("""
                 SELECT *
@@ -1077,7 +1129,7 @@ public class ExecutiveDashboardService {
         if (existingCashFlowId != null) {
             jdbcTemplate.update("""
                     UPDATE executive_payment_request
-                    SET status = 'CASH_APPLIED', review_comment = COALESCE(review_comment, '?꾧툑?먮쫫 諛섏쁺 ?꾨즺')
+                    SET status = 'CASH_APPLIED', review_comment = COALESCE(review_comment, '현금흐름 반영 완료')
                     WHERE id = ?
                     """, id);
             return jdbcTemplate.queryForMap("SELECT * FROM executive_payment_request WHERE id = ?", id);
@@ -1097,7 +1149,7 @@ public class ExecutiveDashboardService {
                 request.get("counterparty"),
                 request.get("amount"),
                 String.valueOf(id),
-                "[?낆텧湲??붿껌 ?뱀씤] " + request.get("purpose")
+                "[지출결의 승인] " + request.get("purpose")
         );
 
         Long cashFlowId = jdbcTemplate.queryForObject("""
@@ -1110,7 +1162,7 @@ public class ExecutiveDashboardService {
 
         jdbcTemplate.update("""
                 UPDATE executive_payment_request
-                SET status = 'CASH_APPLIED', cash_flow_id = ?, review_comment = '?뱀씤?섏뼱 ?꾧툑?먮쫫??諛섏쁺?섏뿀?듬땲??'
+                SET status = 'CASH_APPLIED', cash_flow_id = ?, review_comment = '승인되어 현금흐름에 반영되었습니다.'
                 WHERE id = ?
                 """, cashFlowId, id);
 
@@ -1176,7 +1228,7 @@ public class ExecutiveDashboardService {
                 WITH playauto AS (
                     SELECT
                         s.shop_name AS channel_name,
-                        'PLAYAUTO' AS source_type,
+                        CASE WHEN s.shop_code LIKE 'OFF-%' THEN 'OFFLINE_SHEET' ELSE 'PLAYAUTO' END AS source_type,
                         ROUND(COALESCE(SUM(o.pay_amt), 0), 0) AS sales_amount,
                         COUNT(*)::int AS order_count,
                         0::numeric AS ad_cost,
@@ -1209,7 +1261,7 @@ public class ExecutiveDashboardService {
                            OR p.sku_cd ILIKE CONCAT('%', ?::text, '%')
                            OR b.brand_name ILIKE CONCAT('%', ?::text, '%'))
                       AND (?::text IS NULL OR p.product_name ILIKE CONCAT('%', ?::text, '%'))
-                    GROUP BY s.shop_name
+                    GROUP BY s.shop_name, CASE WHEN s.shop_code LIKE 'OFF-%' THEN 'OFFLINE_SHEET' ELSE 'PLAYAUTO' END
                 ),
                 manual AS (
                     SELECT
@@ -1221,7 +1273,7 @@ public class ExecutiveDashboardService {
                         ROUND(COALESCE(SUM(net_profit), 0), 0) AS estimated_operating_profit
                     FROM executive_channel_performance
                     WHERE company_id = ?
-                      AND COALESCE(source_type, 'MANUAL') <> 'PLAYAUTO'
+                      AND COALESCE(source_type, 'MANUAL') NOT IN ('PLAYAUTO', 'DIRECT_API')
                       AND report_month BETWEEN ? AND ?
                       AND (?::text IS NULL)
                       AND (?::text IS NULL)
@@ -1488,9 +1540,27 @@ public class ExecutiveDashboardService {
                 .map(r -> decimalValue(r.get("actual_operating_profit")))
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
 
+        // 온라인/오프라인 분리 합계 (오프라인 = 발주시트 직연동 + 수기 오프라인 채널)
+        BigDecimal offlineSalesTotal = BigDecimal.ZERO;
+        int offlineOrdersTotal = 0;
+        for (Map<String, Object> row : channels) {
+            String srcType = String.valueOf(row.getOrDefault("source_type", "")).toUpperCase();
+            String chName = String.valueOf(row.getOrDefault("channel_name", ""));
+            boolean offline = "OFFLINE_SHEET".equals(srcType) || "OFFLINE".equals(srcType)
+                    || chName.contains("오프라인") || chName.contains("매장");
+            if (offline) {
+                offlineSalesTotal = offlineSalesTotal.add(decimalValue(row.get("sales_amount")));
+                offlineOrdersTotal += ((Number) row.getOrDefault("order_count", 0)).intValue();
+            }
+        }
+
         Map<String, Object> summary = new LinkedHashMap<>();
         summary.put("salesAmount", totalSales);
         summary.put("orderCount", totalOrders);
+        summary.put("onlineSales", totalSales.subtract(offlineSalesTotal));
+        summary.put("offlineSales", offlineSalesTotal);
+        summary.put("onlineOrders", totalOrders - offlineOrdersTotal);
+        summary.put("offlineOrders", offlineOrdersTotal);
         summary.put("averageOrderValue", totalOrders > 0
                 ? totalSales.divide(BigDecimal.valueOf(totalOrders), 0, RoundingMode.HALF_UP)
                 : BigDecimal.ZERO);
@@ -1507,7 +1577,9 @@ public class ExecutiveDashboardService {
                     SELECT
                         o.ord_time::date AS sales_date,
                         ROUND(COALESCE(SUM(o.pay_amt), 0), 0) AS sales_amount,
-                        COUNT(*)::int AS order_count
+                        COUNT(*)::int AS order_count,
+                        ROUND(COALESCE(SUM(CASE WHEN s.shop_code LIKE 'OFF-%' THEN o.pay_amt ELSE 0 END), 0), 0) AS offline_amount,
+                        COALESCE(SUM(CASE WHEN s.shop_code LIKE 'OFF-%' THEN 1 ELSE 0 END), 0)::int AS offline_orders
                     FROM orders o
                     LEFT JOIN product p ON p.id = o.product_id
                     LEFT JOIN brand b ON b.id = o.brand_id
@@ -1529,10 +1601,12 @@ public class ExecutiveDashboardService {
                     SELECT
                         report_month::date AS sales_date,
                         ROUND(COALESCE(SUM(sales_amount), 0), 0) AS sales_amount,
-                        COALESCE(SUM(order_count), 0)::int AS order_count
+                        COALESCE(SUM(order_count), 0)::int AS order_count,
+                        0::numeric AS offline_amount,
+                        0::int AS offline_orders
                     FROM executive_channel_performance
                     WHERE company_id = ?
-                      AND COALESCE(source_type, 'MANUAL') <> 'PLAYAUTO'
+                      AND COALESCE(source_type, 'MANUAL') NOT IN ('PLAYAUTO', 'DIRECT_API')
                       AND report_month BETWEEN ? AND ?
                       AND (?::text IS NULL)
                       AND (?::text IS NULL)
@@ -1546,7 +1620,9 @@ public class ExecutiveDashboardService {
                 SELECT
                     sales_date,
                     ROUND(COALESCE(SUM(sales_amount), 0), 0) AS sales_amount,
-                    COALESCE(SUM(order_count), 0)::int AS order_count
+                    COALESCE(SUM(order_count), 0)::int AS order_count,
+                    ROUND(COALESCE(SUM(offline_amount), 0), 0) AS offline_amount,
+                    COALESCE(SUM(offline_orders), 0)::int AS offline_orders
                 FROM combined
                 GROUP BY sales_date
                 ORDER BY sales_date
@@ -1972,6 +2048,8 @@ public class ExecutiveDashboardService {
                     FROM orders o
                     WHERE o.company_id = ?
                       AND o.customer_id IS NOT NULL
+                      AND (CAST(? AS DATE) IS NULL OR COALESCE(o.ord_time, o.pay_time, o.wdate, o.created_at) >= CAST(? AS DATE))
+                      AND (CAST(? AS DATE) IS NULL OR COALESCE(o.ord_time, o.pay_time, o.wdate, o.created_at) < CAST(? AS DATE) + INTERVAL '1 day')
                 ),
                 customer_base AS (
                     SELECT
@@ -2060,7 +2138,7 @@ public class ExecutiveDashboardService {
                     END,
                     total_purchase_amount DESC,
                     last_order_at DESC
-                """, companyId, companyId);
+                """, companyId, startDate, startDate, endDate, endDate, companyId);
 
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("summary", summary);
@@ -3201,6 +3279,7 @@ public class ExecutiveDashboardService {
                 ORDER BY channel, id
                 """, companyId, prevMonthStart);
 
+        // 실시간 매출 화면과 동일 기준: 오프라인 = shop_code 'OFF-%' (발주시트), 온라인 = 그 외
         Long ordersOnline = queryLong("""
                 SELECT COALESCE(SUM(o.pay_amt), 0)::BIGINT
                 FROM orders o
@@ -3208,8 +3287,19 @@ public class ExecutiveDashboardService {
                 WHERE o.company_id = ?
                   AND (o.ord_time AT TIME ZONE 'Asia/Seoul')::date BETWEEN ? AND ?
                   AND s.shop_code <> 'A000'
+                  AND s.shop_code NOT LIKE 'OFF-%'
                   AND NOT (s.shop_name ILIKE '%수출%' OR s.shop_name ILIKE '%해외%'
                        OR s.shop_name ILIKE '%오프라인%' OR s.shop_name ILIKE '%매장%')
+                  AND COALESCE(o.ord_status, '') NOT IN ('취소완료', '반품완료', '교환완료', '맞교환완료', '주문취소', 'CANCELLED')
+                """, companyId, monthStart, monthEnd);
+
+        Long ordersOffline = queryLong("""
+                SELECT COALESCE(SUM(o.pay_amt), 0)::BIGINT
+                FROM orders o
+                JOIN shop s ON s.id = o.shop_id
+                WHERE o.company_id = ?
+                  AND (o.ord_time AT TIME ZONE 'Asia/Seoul')::date BETWEEN ? AND ?
+                  AND (s.shop_code LIKE 'OFF-%' OR s.shop_name ILIKE '%오프라인%' OR s.shop_name ILIKE '%매장%')
                   AND COALESCE(o.ord_status, '') NOT IN ('취소완료', '반품완료', '교환완료', '맞교환완료', '주문취소', 'CANCELLED')
                 """, companyId, monthStart, monthEnd);
 
@@ -3239,7 +3329,7 @@ public class ExecutiveDashboardService {
                 FROM executive_channel_performance
                 WHERE company_id = ?
                   AND report_month BETWEEN ? AND ?
-                  AND COALESCE(source_type, 'MANUAL') <> 'PLAYAUTO'
+                  AND COALESCE(source_type, 'MANUAL') NOT IN ('PLAYAUTO', 'DIRECT_API')
                   AND NOT (COALESCE(source_type, 'MANUAL') IN ('OFFLINE', 'OVERSEAS', 'EXPORT')
                        OR channel_name ILIKE '%수출%' OR channel_name ILIKE '%해외%'
                        OR channel_name ILIKE '%오프라인%' OR channel_name ILIKE '%매장%')
@@ -3270,7 +3360,7 @@ public class ExecutiveDashboardService {
                 FROM executive_channel_performance
                 WHERE company_id = ?
                   AND report_month BETWEEN ? AND ?
-                  AND COALESCE(source_type, 'MANUAL') <> 'PLAYAUTO'
+                  AND COALESCE(source_type, 'MANUAL') NOT IN ('PLAYAUTO', 'DIRECT_API')
                   AND (
                       COALESCE(source_type, 'MANUAL') IN ('OVERSEAS', 'EXPORT')
                       OR channel_name ILIKE '%수출%'
@@ -3278,18 +3368,21 @@ public class ExecutiveDashboardService {
                   )
                 """, companyId, monthStart, monthEnd);
 
-        Long actualOffline = queryLong("""
+        Long manualOffline = queryLong("""
                 SELECT COALESCE(SUM(sales_amount), 0)::BIGINT
                 FROM executive_channel_performance
                 WHERE company_id = ?
                   AND report_month BETWEEN ? AND ?
-                  AND COALESCE(source_type, 'MANUAL') <> 'PLAYAUTO'
+                  AND COALESCE(source_type, 'MANUAL') NOT IN ('PLAYAUTO', 'DIRECT_API')
                   AND (
                       COALESCE(source_type, 'MANUAL') = 'OFFLINE'
                       OR channel_name ILIKE '%오프라인%'
                       OR channel_name ILIKE '%매장%'
                   )
                 """, companyId, monthStart, monthEnd);
+
+        Long actualOffline = (ordersOffline == null ? 0L : ordersOffline)
+                + (manualOffline == null ? 0L : manualOffline);
 
         Long confirmedCashInflow = queryLong("""
                 SELECT COALESCE(SUM(amount), 0)::BIGINT
@@ -3314,7 +3407,8 @@ public class ExecutiveDashboardService {
         salesSources.add(salesSource("daily_sales_stats", "일별 매출 통계", dailyStatsOnline, "reference", "주문 원장 재집계값, 중복 방지로 합산 제외"));
         salesSources.add(salesSource("channel_playauto", "채널 실적 PlayAuto", playAutoChannelOnline, "reference", "채널별 표시용, 주문 원장과 중복"));
         salesSources.add(salesSource("channel_manual_online", "수동 온라인 실적", manualOnline, "actual", "주문 원장에 없는 수동 온라인 보강"));
-        salesSources.add(salesSource("channel_manual_offline", "수동 오프라인 실적", actualOffline, "actual", "국내 오프라인"));
+        salesSources.add(salesSource("orders_offline", "오프라인 주문 원장(발주시트)", ordersOffline, "actual", "발주시트·정산시트 오프라인 실시간"));
+        salesSources.add(salesSource("channel_manual_offline", "수동 오프라인 실적", manualOffline, "actual", "주문 원장에 없는 수동 보강"));
         salesSources.add(salesSource("channel_manual_export", "확정 수출 실적", actualExport, "actual", "수동 입력된 확정 수출/해외 매출"));
         salesSources.add(salesSource("consulting_paid", "컨설팅 입금", actualConsulting, "actual", "paid_amount 기준"));
         salesSources.add(salesSource("cash_flow_confirmed", "확정 입금 현금흐름", confirmedCashInflow, "reference", "전표 중복 가능성으로 별도 표시"));

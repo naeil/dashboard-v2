@@ -1,12 +1,16 @@
 import { useEffect, useState } from 'react'
 import ExecutiveHeader from './components/ExecutiveHeader'
-import Sidebar from './components/Sidebar'
+import Sidebar, { useVisibleMenuSections } from './components/Sidebar'
+import TopNav from './components/TopNav'
 import AccountSecurityPage from './pages/executive/AccountSecurityPage'
 import AdPerformancePage from './pages/executive/AdPerformancePage'
 import AttendanceAdminPage from './pages/executive/AttendanceAdminPage'
 import BrandHealthPage from './pages/executive/BrandHealthPage'
 import FieldDataInputPage from './pages/executive/FieldDataInputPage'
+import PersonalTaskBoardPage from './pages/executive/PersonalTaskBoardPage'
 import CashFlowPage from './pages/executive/CashFlowPage'
+import CashPositionPage from './pages/executive/CashPositionPage'
+import CfoDashboardPage from './pages/executive/cfo/CfoDashboardPage'
 import ChannelCredentialPage from './pages/executive/ChannelCredentialPage'
 import ChannelOperationsPage from './pages/executive/ChannelOperationsPage'
 import ChannelSalesPage from './pages/executive/ChannelSalesPage'
@@ -16,6 +20,7 @@ import CustomerInquiryPage from './pages/executive/CustomerInquiryPage'
 import CustomerIntelligencePage from './pages/executive/CustomerIntelligencePage'
 import SettlementSchedulePage from './pages/executive/SettlementSchedulePage'
 import IncentiveManagementPage from './pages/executive/IncentiveManagementPage'
+import KpiPerformancePage from './pages/executive/KpiPerformancePage'
 import ChannelApiSettingsPage from './pages/executive/ChannelApiSettingsPage'
 import DebtPage from './pages/executive/DebtPage'
 import EmployeeManagementPage from './pages/executive/EmployeeManagementPage'
@@ -34,6 +39,10 @@ import OrganizationManagementPage from './pages/executive/OrganizationManagement
 import PartnerManagementPage from './pages/executive/PartnerManagementPage'
 import PartnerPaymentLedgerPage from './pages/executive/PartnerPaymentLedgerPage'
 import PayrollPage from './pages/executive/PayrollPage'
+import HrRosterPage from './pages/executive/HrRosterPage'
+import SupplyPriceSheetPage from './pages/executive/SupplyPriceSheetPage'
+import CustomerCrmPage from './pages/executive/CustomerCrmPage'
+import HrLeavePage from './pages/executive/HrLeavePage'
 import QuotationPage from './pages/executive/QuotationPage'
 import PlatformAdminPage from './pages/executive/PlatformAdminPage'
 import ProfitManagementPage from './pages/executive/ProfitManagementPage'
@@ -46,9 +55,12 @@ import AIReviewCenterPage from './pages/executive/AIReviewCenterPage'
 import CSAutoReplyPage from './pages/executive/CSAutoReplyPage'
 import PaymentApprovalPage from './pages/executive/PaymentApprovalPage'
 import PaymentRequestPage from './pages/executive/PaymentRequestPage'
+import EApprovalPage from './pages/executive/EApprovalPage'
 import PlatformOverviewPage from './pages/executive/PlatformOverviewPage'
 import ProductForecastPage from './pages/executive/ProductForecastPage'
 import ProductMovementPage from './pages/executive/ProductMovementPage'
+import InventoryFlowPage from './pages/executive/InventoryFlowPage'
+import InventoryForecastPage from './pages/executive/InventoryForecastPage'
 import ProductProfitPage from './pages/executive/ProductProfitPage'
 import ProductionManagementPage from './pages/executive/ProductionManagementPage'
 import ReceivablesPage from './pages/executive/ReceivablesPage'
@@ -57,6 +69,16 @@ import WorkInputPage from './pages/executive/WorkInputPage'
 import WorkManagementPage from './pages/executive/WorkManagementPage'
 import Settings from './pages/Settings'
 import LoginPage from './pages/LoginPage'
+import ControlTowerPage from './pages/common/ControlTowerPage'
+import AgentActivityPage from './pages/common/AgentActivityPage'
+import AgentControlRoomPage from './pages/common/AgentControlRoomPage'
+import ContactLogPage from './pages/common/ContactLogPage'
+import GroupBuyPage from './pages/common/GroupBuyPage'
+import WeeklyBizReportPage from './pages/common/WeeklyBizReportPage'
+import TeamManagePage from './pages/common/TeamManagePage'
+import PersonalMemoPage from './pages/common/PersonalMemoPage'
+import ProductionOrdersPage from './pages/production/ProductionOrdersPage'
+import ProductionCostPage from './pages/production/ProductionCostPage'
 import StaffDashboardPage from './pages/staff/StaffDashboardPage'
 import StaffProjectStatusPage from './pages/staff/StaffProjectStatusPage'
 import StaffWorkReportPage from './pages/staff/StaffWorkReportPage'
@@ -65,6 +87,16 @@ import { LOGIN_MODES } from './utils/loginModes'
 
 const pages = {
   platform: PlatformOverviewPage,
+  'control-tower': ControlTowerPage,
+  'agent-activity': AgentActivityPage,
+  'agent-control-room': AgentControlRoomPage,
+  'contact-log': ContactLogPage,
+  'group-buy': GroupBuyPage,
+  'weekly-biz-report': WeeklyBizReportPage,
+  'team-manage': TeamManagePage,
+  'my-memo': PersonalMemoPage,
+  'production-orders': ProductionOrdersPage,
+  'production-costs': ProductionCostPage,
   'platform-admin': PlatformAdminPage,
   organization: OrganizationManagementPage,
   'staff-dashboard': StaffDashboardPage,
@@ -73,7 +105,11 @@ const pages = {
   account: AccountSecurityPage,
   'attendance-admin': AttendanceAdminPage,
   'ceo-dashboard': CEOStrategicDashboard,
+  'cfo-dashboard': CfoDashboardPage,
   summary: ExecutiveSummary,
+  'cash-position': CashPositionPage,
+  'supply-price': SupplyPriceSheetPage,
+  'customer-crm': CustomerCrmPage,
   'cash-flow': CashFlowPage,
   'channel-credentials': ChannelCredentialPage,
   'customer-db': CustomerDatabasePage,
@@ -93,11 +129,14 @@ const pages = {
   'employee-performance': EmployeePerformancePage,
   'payment-request': PaymentRequestPage,
   'payment-approval': PaymentApprovalPage,
+  'e-approval': EApprovalPage,
   'work-input': WorkInputPage,
   'work-management': WorkManagementPage,
   inventory: InventoryRiskPage,
   'issue-briefing': IssueBriefingPage,
   'product-movement': ProductMovementPage,
+  'inventory-flow': InventoryFlowPage,
+  'inventory-forecast': InventoryForecastPage,
   production: ProductionManagementPage,
   'export-pipeline': ExportPipelinePage,
   'marketing-status': MarketingStatusPage,
@@ -110,10 +149,13 @@ const pages = {
   'partner-payment': PartnerPaymentLedgerPage,
   'settlement-schedule': SettlementSchedulePage,
   'incentive-online': IncentiveManagementPage,
+  'kpi-performance': KpiPerformancePage,
   'incentive-clients': IncentiveManagementPage,
   'incentive-summary': IncentiveManagementPage,
   'channel-api-settings': ChannelApiSettingsPage,
   payroll: PayrollPage,
+  'hr-roster': HrRosterPage,
+  'hr-leave': HrLeavePage,
   quotation: QuotationPage,
   'profit-management': ProfitManagementPage,
   'product-cost': ProductCostPage,
@@ -123,6 +165,7 @@ const pages = {
   'support-programs': SupportProgramPage,
   'brand-health': BrandHealthPage,
   'field-data-input': FieldDataInputPage,
+    'personal-task-board': PersonalTaskBoardPage,
   settings: Settings,
 }
 
@@ -133,6 +176,38 @@ const mobileTabs = [
   { id: 'inventory', label: '재고', icon: 'warehouse' },
   { id: 'staff-dashboard', label: '더보기', icon: 'menu' },
 ]
+
+// 새 배포 감지: 5분마다 index.html의 번들 해시를 확인해 바뀌면 새로고침 안내
+function UpdateNotice() {
+  const [updateAvailable, setUpdateAvailable] = useState(false)
+
+  useEffect(() => {
+    const currentSrc = document.querySelector('script[src*="assets/index-"]')?.getAttribute('src')
+    if (!currentSrc) return undefined
+    const check = async () => {
+      try {
+        const html = await fetch('/index.html', { cache: 'no-store' }).then((r) => r.text())
+        const match = html.match(/assets\/index-[\w-]+\.js/)
+        if (match && !currentSrc.includes(match[0])) setUpdateAvailable(true)
+      } catch { /* 네트워크 오류 무시 */ }
+    }
+    const id = setInterval(check, 5 * 60 * 1000)
+    return () => clearInterval(id)
+  }, [])
+
+  if (!updateAvailable) return null
+  return (
+    <div className="fixed inset-x-0 bottom-4 z-[100] flex justify-center px-4">
+      <div className="flex items-center gap-3 rounded-full bg-slate-900 px-5 py-3 text-sm font-bold text-white shadow-xl">
+        <span className="material-symbols-outlined text-lg text-sky-400">rocket_launch</span>
+        새 버전이 배포되었습니다
+        <button type="button" onClick={() => window.location.reload()} className="rounded-full bg-sky-500 px-4 py-1.5 font-black text-white hover:bg-sky-400">
+          새로고침
+        </button>
+      </div>
+    </div>
+  )
+}
 
 function useIsMobile() {
   const [isMobile, setIsMobile] = useState(() => {
@@ -167,6 +242,7 @@ function MobileLayout({ activePage, setPage, session, userRole }) {
   const navItems = [
     { id: 'platform', label: '업무 홈', icon: 'apps' },
     { id: 'ceo-dashboard', label: 'CEO 전략 대시보드', icon: 'monitoring' },
+    { id: 'cfo-dashboard', label: 'CFO 재무관리', icon: 'account_balance' },
     { id: 'cash-flow', label: '현금 흐름', icon: 'account_balance_wallet' },
     { id: 'channel-sales', label: '실시간 매출', icon: 'leaderboard' },
     { id: 'settlement-schedule', label: '정산 예정', icon: 'payments' },
@@ -185,6 +261,7 @@ function MobileLayout({ activePage, setPage, session, userRole }) {
 
   return (
     <div className="app-light flex h-dvh flex-col bg-slate-50 text-slate-900" style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}>
+      <UpdateNotice />
       <header className="sticky top-0 z-40 flex items-center justify-between border-b border-slate-200 bg-white px-4 py-3 shadow-sm" style={{ paddingTop: 'max(12px, env(safe-area-inset-top))' }}>
         <button
           type="button"
@@ -284,9 +361,15 @@ function MobileLayout({ activePage, setPage, session, userRole }) {
 export default function App() {
   const [isSidebarExpanded, setIsSidebarExpanded] = useState(true)
   const [page, setPage] = useState('platform')
+  const [activeSectionId, setActiveSectionId] = useState(null)
   const [authLoading, setAuthLoading] = useState(true)
   const [session, setSession] = useState(null)
   const isMobile = useIsMobile()
+  const visibleSections = useVisibleMenuSections({
+    role: session?.role ?? 'EMPLOYEE',
+    department: session?.department,
+    allowedMenuSections: session?.allowedMenuSections,
+  })
 
   useEffect(() => {
     const token = getAuthToken()
@@ -356,40 +439,65 @@ export default function App() {
   }
 
   const PageComponent = pages[page] || PlatformOverviewPage
+
+  const handleNavigate = (id) => {
+    setPage(id)
+    const owningSection = visibleSections.find((section) => section.items.some((item) => item.id === id))
+    if (owningSection) setActiveSectionId(owningSection.id)
+  }
+
+  const handleSelectSection = (sectionId) => {
+    setActiveSectionId(sectionId)
+    setIsSidebarExpanded(true)
+  }
+
+  const effectiveSectionId = visibleSections.some((section) => section.id === activeSectionId)
+    ? activeSectionId
+    : (visibleSections.find((section) => section.items.some((item) => item.id === page))?.id ?? visibleSections[0]?.id ?? null)
+
   return (
-    <div className="app-light flex h-screen overflow-hidden bg-slate-50 text-slate-900">
-      <Sidebar
-        activePage={page}
-        onNavigate={setPage}
-        isExpanded={isSidebarExpanded}
-        onToggle={() => setIsSidebarExpanded((value) => !value)}
-        username={session.username}
-        displayName={session.displayName}
-        department={session.department}
-        role={userRole}
-        onLogout={handleLogout}
-        allowedMenuSections={session.allowedMenuSections}
+    <div className="app-light flex h-screen flex-col overflow-hidden bg-slate-50 text-slate-900">
+      <TopNav
+        sections={visibleSections}
+        activeSectionId={effectiveSectionId}
+        onSelectSection={handleSelectSection}
       />
-      <div className={`flex flex-1 flex-col overflow-hidden transition-all duration-300 ${isSidebarExpanded ? 'ml-72' : 'ml-20'}`}>
-        <ExecutiveHeader
+      <UpdateNotice />
+      <div className="flex flex-1 overflow-hidden">
+        <Sidebar
+          activePage={page}
+          onNavigate={handleNavigate}
+          isExpanded={isSidebarExpanded}
+          onToggle={() => setIsSidebarExpanded((value) => !value)}
           username={session.username}
           displayName={session.displayName}
-          session={session}
+          department={session.department}
+          role={userRole}
           onLogout={handleLogout}
-          onNavigate={setPage}
-          userRole={userRole}
+          sections={visibleSections}
+          activeSectionId={effectiveSectionId}
         />
-        <main className="flex-1 overflow-y-auto px-6 py-6">
-          <PageComponent
-            onNavigate={setPage}
+        <div className="flex flex-1 flex-col overflow-hidden">
+          <ExecutiveHeader
             username={session.username}
             displayName={session.displayName}
-            department={session.department}
-            positionName={session.positionName}
-            role={userRole}
-            accessPermissions={session.allowedMenuSections}
+            session={session}
+            onLogout={handleLogout}
+            onNavigate={handleNavigate}
+            userRole={userRole}
           />
-        </main>
+          <main className="flex-1 overflow-y-auto px-6 py-6">
+            <PageComponent
+              onNavigate={handleNavigate}
+              username={session.username}
+              displayName={session.displayName}
+              department={session.department}
+              positionName={session.positionName}
+              role={userRole}
+              accessPermissions={session.allowedMenuSections}
+            />
+          </main>
+        </div>
       </div>
     </div>
   )

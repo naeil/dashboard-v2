@@ -25,6 +25,7 @@ public class AiReviewService {
     private final AiReviewRepository reviewRepository;
     private final AiReviewAnalysisRepository analysisRepository;
     private final ObjectMapper objectMapper;
+    private final org.springframework.jdbc.core.JdbcTemplate jdbcTemplate;
 
     @Value("${app.ai.openai-api-key:}")
     private String openAiApiKey;
@@ -40,6 +41,24 @@ public class AiReviewService {
             return null;
         }
         return reviewRepository.save(review);
+    }
+
+    /** 분석 결과 계산만 (저장 없음) — 대량 업로드의 배치 INSERT 용 */
+    public AiReviewAnalysis buildAnalysis(AiReview review) {
+        String content = review.getReviewContent() != null ? review.getReviewContent() : "";
+        String sentiment = analyzeSentiment(content, review.getRating());
+        boolean isUrgent = checkUrgent(content);
+        return AiReviewAnalysis.builder()
+                .reviewId(review.getId())
+                .sentiment(sentiment)
+                .isUrgent(isUrgent)
+                .urgentKeywords(String.join(",", findUrgentKeywords(content)))
+                .keywords(String.join(",", extractKeywords(content, review.getBrand())))
+                .replyDraft(generateReplyDraft(review, sentiment))
+                .replyStatus(determineReplyStatus(review.getRating(), isUrgent))
+                .analysisStatus("COMPLETED")
+                .analyzedAt(LocalDateTime.now())
+                .build();
     }
 
     @Transactional
@@ -141,7 +160,80 @@ public class AiReviewService {
         result.put("hifree", buildBrandStats(hifreeReviews));
         result.put("gukmin", buildBrandStats(gukminReviews));
         result.put("recentReviews", allReviews.stream().limit(20).collect(Collectors.toList()));
+        result.put("stats", buildDistributionStats());
         return result;
+    }
+
+    /** 별점 분포 + 감성 분포 — 전체 및 브랜드별 (그래프용, 쿼리 1번) */
+    private Map<String, Object> buildDistributionStats() {
+        Map<String, Object> byBrand = new HashMap<>();
+        long[] totalRating = new long[6];
+        Map<String, Long> totalSentiment = new HashMap<>();
+        jdbcTemplate.query("""
+                SELECT COALESCE(r.brand, '기타') AS brand, r.rating,
+                       COALESCE(a.sentiment, 'NEUTRAL') AS sentiment, COUNT(*) AS cnt
+                FROM ai_reviews r
+                LEFT JOIN ai_review_analyses a ON a.review_id = r.id
+                GROUP BY 1, 2, 3
+                """, rs -> {
+            String brand = rs.getString("brand");
+            int rating = Math.min(5, Math.max(1, rs.getInt("rating")));
+            String sentiment = rs.getString("sentiment");
+            long cnt = rs.getLong("cnt");
+            @SuppressWarnings("unchecked")
+            Map<String, Object> b = (Map<String, Object>) byBrand.computeIfAbsent(brand, k -> {
+                Map<String, Object> m = new HashMap<>();
+                m.put("rating", new long[6]);
+                m.put("sentiment", new HashMap<String, Long>());
+                return m;
+            });
+            ((long[]) b.get("rating"))[rating] += cnt;
+            @SuppressWarnings("unchecked")
+            Map<String, Long> sm = (Map<String, Long>) b.get("sentiment");
+            sm.merge(sentiment, cnt, Long::sum);
+            totalRating[rating] += cnt;
+            totalSentiment.merge(sentiment, cnt, Long::sum);
+        });
+        Map<String, Object> stats = new HashMap<>();
+        Map<String, Object> total = new HashMap<>();
+        total.put("rating", ratingMap(totalRating));
+        total.put("sentiment", totalSentiment);
+        stats.put("total", total);
+        for (Map.Entry<String, Object> e : byBrand.entrySet()) {
+            @SuppressWarnings("unchecked")
+            Map<String, Object> b = (Map<String, Object>) e.getValue();
+            Map<String, Object> out = new HashMap<>();
+            out.put("rating", ratingMap((long[]) b.get("rating")));
+            out.put("sentiment", b.get("sentiment"));
+            stats.put(e.getKey(), out);
+        }
+        return stats;
+    }
+
+    private static Map<String, Long> ratingMap(long[] counts) {
+        Map<String, Long> m = new LinkedHashMap<>();
+        for (int i = 5; i >= 1; i--) m.put(String.valueOf(i), counts[i]);
+        return m;
+    }
+
+    /** 전체 리뷰 페이지 조회 (+ 해당 페이지 분석 결과) */
+    public Map<String, Object> getReviewPage(int page, int size, String brand) {
+        org.springframework.data.domain.Pageable pageable = org.springframework.data.domain.PageRequest.of(
+                Math.max(0, page), Math.min(100, Math.max(1, size)),
+                org.springframework.data.domain.Sort.by(org.springframework.data.domain.Sort.Direction.DESC, "reviewDate")
+                        .and(org.springframework.data.domain.Sort.by(org.springframework.data.domain.Sort.Direction.DESC, "id")));
+        org.springframework.data.domain.Page<AiReview> result = (brand == null || brand.isBlank())
+                ? reviewRepository.findAll(pageable)
+                : reviewRepository.findByBrand(brand, pageable);
+        List<Long> ids = result.getContent().stream().map(AiReview::getId).toList();
+        List<AiReviewAnalysis> analyses = ids.isEmpty() ? List.of() : analysisRepository.findByReviewIdIn(ids);
+        Map<String, Object> body = new HashMap<>();
+        body.put("content", result.getContent());
+        body.put("analyses", analyses);
+        body.put("page", result.getNumber());
+        body.put("totalPages", result.getTotalPages());
+        body.put("totalElements", result.getTotalElements());
+        return body;
     }
 
     private Map<String, Object> buildBrandStats(List<AiReview> reviews) {
@@ -161,23 +253,54 @@ public class AiReviewService {
         return result;
     }
 
+    /** 실데이터 기반 인사이트 — 하드코딩 문구 대신 실제 리뷰·분석 결과에서 계산 */
     public List<Map<String, Object>> getInsights() {
         List<Map<String, Object>> insights = new ArrayList<>();
-        Map<String, Object> i1 = new HashMap<>();
-        i1.put("brand", "하이프리");
-        i1.put("text", "당근효소 고객은 변비보다 붓기 개선 목적으로 구매하는 비중이 증가하고 있습니다.");
-        i1.put("date", LocalDate.now().toString());
-        insights.add(i1);
-        Map<String, Object> i2 = new HashMap<>();
-        i2.put("brand", "하이프리");
-        i2.put("text", "단백깡 리뷰에서 맥주안주 언급량이 증가하고 있습니다.");
-        i2.put("date", LocalDate.now().toString());
-        insights.add(i2);
-        Map<String, Object> i3 = new HashMap<>();
-        i3.put("brand", "국민한상");
-        i3.put("text", "국민한상 제품군은 배송 만족도가 전월 대비 상승했습니다.");
-        i3.put("date", LocalDate.now().toString());
-        insights.add(i3);
+        List<AiReview> all = reviewRepository.findAllOrderByReviewDateDesc();
+        if (all.isEmpty()) return insights;
+
+        Map<String, List<AiReview>> byBrand = all.stream()
+                .collect(Collectors.groupingBy(r -> r.getBrand() == null ? "기타" : r.getBrand()));
+        for (Map.Entry<String, List<AiReview>> e : byBrand.entrySet()) {
+            List<AiReview> reviews = e.getValue();
+            double avg = reviews.stream().mapToInt(AiReview::getRating).average().orElse(0);
+            long negative = reviews.stream().filter(r -> r.getRating() <= 2).count();
+            Map<String, Long> keywordCount = new HashMap<>();
+            for (AiReview r : reviews) {
+                analysisRepository.findByReviewId(r.getId()).ifPresent(a -> {
+                    if (a.getKeywords() != null) {
+                        for (String k : a.getKeywords().split(",")) {
+                            String key = k.trim();
+                            if (!key.isEmpty()) keywordCount.merge(key, 1L, Long::sum);
+                        }
+                    }
+                });
+            }
+            String topKeywords = keywordCount.entrySet().stream()
+                    .sorted(Map.Entry.<String, Long>comparingByValue().reversed())
+                    .limit(3).map(Map.Entry::getKey).collect(Collectors.joining(", "));
+            StringBuilder text = new StringBuilder();
+            text.append("리뷰 ").append(reviews.size()).append("건 · 평균 ")
+                    .append(Math.round(avg * 10.0) / 10.0).append("점");
+            if (negative > 0) {
+                text.append(" · 부정(1~2점) ").append(negative).append("건 (")
+                        .append(Math.round(negative * 100.0 / reviews.size())).append("%)");
+            }
+            if (!topKeywords.isEmpty()) text.append(" · 주요 키워드: ").append(topKeywords);
+            Map<String, Object> insight = new HashMap<>();
+            insight.put("brand", e.getKey());
+            insight.put("text", text.toString());
+            insight.put("date", LocalDate.now().toString());
+            insights.add(insight);
+        }
+        long urgent = analysisRepository.countByIsUrgentTrue();
+        if (urgent > 0) {
+            Map<String, Object> alert = new HashMap<>();
+            alert.put("brand", "전체");
+            alert.put("text", "긴급 키워드(환불·불량·상함 등) 포함 리뷰 " + urgent + "건 — VOC 센터에서 우선 확인이 필요합니다.");
+            alert.put("date", LocalDate.now().toString());
+            insights.add(0, alert);
+        }
         return insights;
     }
 }

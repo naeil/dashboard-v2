@@ -604,6 +604,113 @@ public class PlayAutoSyncService {
         }
     }
 
+    /**
+     * 채널 직연동(네이버/쿠팡 등) 주문 상세를 orders 테이블에 적재한다.
+     * PlayAuto와 동일한 상점/상품/브랜드 매핑을 재사용하므로 판매 분석 페이지에 그대로 반영된다.
+     */
+    @Transactional
+    public void upsertDirectOrder(
+            Long companyId,
+            String uniq,
+            String shopCode,
+            String shopName,
+            String productName,
+            String skuCd,
+            Integer quantity,
+            BigDecimal payAmt,
+            LocalDateTime payTime,
+            String ordStatus
+    ) {
+        upsertDirectOrder(companyId, uniq, shopCode, shopName, productName, skuCd, quantity, payAmt, payTime, ordStatus, null, null, null);
+    }
+
+    /** 직연동 주문 적재 + 구매자 정보로 고객 연결 (고객 가치 분석 실시간 반영) */
+    public void upsertDirectOrder(
+            Long companyId,
+            String uniq,
+            String shopCode,
+            String shopName,
+            String productName,
+            String skuCd,
+            Integer quantity,
+            BigDecimal payAmt,
+            LocalDateTime payTime,
+            String ordStatus,
+            String buyerName,
+            String buyerPhone,
+            String buyerEmail
+    ) {
+        Long directCustomerId = resolveDirectCustomer(companyId, buyerName, buyerPhone, buyerEmail);
+        String safeSku = isBlank(skuCd) ? uniq : skuCd;
+        Shop shop = resolveShop(companyId, shopCode, shopName);
+        Product product = resolveProduct(companyId, null, safeSku).orElseGet(() -> {
+            Brand brand = ensureDefaultBrand(companyId);
+            return productRepository.save(Product.builder()
+                    .companyId(companyId)
+                    .brandId(brand.getId())
+                    .productName(isBlank(productName) ? "직연동 상품" : productName)
+                    .skuCd(blankToNull(safeSku))
+                    .build());
+        });
+        Orders existing = ordersRepository.findByUniq(uniq).orElse(null);
+        if (existing != null) {
+            existing.refreshFromSync(product.getBrandId(), shop.getId(), product.getId(), safeSku,
+                    payAmt, BigDecimal.ZERO, BigDecimal.ZERO, payAmt, quantity,
+                    payTime, payTime, payTime, ordStatus);
+            existing.assignCustomerIfMissing(directCustomerId);
+            ordersRepository.save(existing);
+            return;
+        }
+        Orders order = Orders.builder()
+                .uniq(uniq)
+                .companyId(companyId)
+                .brandId(product.getBrandId())
+                .shopId(shop.getId())
+                .productId(product.getId())
+                .skuCd(safeSku)
+                .grossAmt(payAmt)
+                .discountAmt(BigDecimal.ZERO)
+                .shippingFee(BigDecimal.ZERO)
+                .payAmt(payAmt)
+                .orderQuantity(quantity)
+                .ordStatus(ordStatus)
+                .ordTime(payTime)
+                .wdate(payTime)
+                .payTime(payTime)
+                .customerId(directCustomerId)
+                .build();
+        try {
+            ordersRepository.save(order);
+        } catch (DataIntegrityViolationException e) {
+            log.warn("[DirectOrder] duplicate uniq={} — skip", uniq);
+        }
+    }
+
+    /** 이름/전화번호(안심번호 포함)로 고객 upsert 후 id 반환 — 전화번호 없으면 연결하지 않음 */
+    public Long resolveDirectCustomer(Long companyId, String name, String phone, String email) {
+        String clean = cleanPhone(phone);
+        if (!isValidPhone(clean)) return null;
+        Customer customer = customerRepository.findByCompanyIdAndCustomerHtel(companyId, clean).orElse(null);
+        if (customer == null) {
+            try {
+                customer = customerRepository.save(Customer.builder()
+                        .companyId(companyId)
+                        .customerName(blankToNull(name))
+                        .customerEmail(blankToNull(email))
+                        .customerHtel(clean)
+                        .customerHtelHash(hashPhone(clean))
+                        .totalOrderCount(0)
+                        .build());
+            } catch (DataIntegrityViolationException e) {
+                customer = customerRepository.findByCompanyIdAndCustomerHtel(companyId, clean).orElse(null);
+            }
+        } else if (isBlank(customer.getCustomerName()) && !isBlank(name)) {
+            customer.setCustomerName(name);
+            customer = customerRepository.save(customer);
+        }
+        return customer == null ? null : customer.getId();
+    }
+
     private Brand resolveBrand(Long companyId, String brandName) {
         String normalizedBrandName = normalizeBrandName(brandName);
         return brandRepository.findByCompanyIdAndBrandName(companyId, normalizedBrandName)
