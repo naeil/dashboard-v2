@@ -20,6 +20,8 @@ export const defaultMenuSections = [
     items: [
       { id: 'platform', icon: 'apps', label: '업무 홈', roles: ['EXECUTIVE', 'MANAGER', 'EMPLOYEE'], emphasis: true },
       { id: 'control-tower', icon: 'space_dashboard', label: '종합 상황판', roles: ['EXECUTIVE', 'MANAGER', 'EMPLOYEE'] },
+      { id: 'agent-control-room', icon: 'monitoring', label: 'AI 관제실', roles: ['EXECUTIVE', 'MANAGER', 'EMPLOYEE', 'HR_MANAGER'] },
+      { id: 'agent-activity', icon: 'smart_toy', label: 'AI 에이전트 활동', roles: ['EXECUTIVE', 'MANAGER', 'EMPLOYEE', 'HR_MANAGER'] },
       { id: 'weekly-biz-report', icon: 'summarize', label: '주간 업무 보고', roles: ['EXECUTIVE', 'MANAGER', 'EMPLOYEE'] },
       { id: 'field-data-input', icon: 'edit_note', label: '실무 입력 (매출·광고비·재고·비용)', roles: ['EXECUTIVE', 'MANAGER', 'EMPLOYEE'] },
       { id: 'contact-log', icon: 'forum', label: '상담·미팅 기록', roles: ['EXECUTIVE', 'MANAGER', 'EMPLOYEE', 'HR_MANAGER'] },
@@ -41,12 +43,11 @@ export const defaultMenuSections = [
     id: 'management',
     title: '경영 · 관리',
     group: 'executive',
-    departments: ['all'],
+    // 임원·관리자 전용. 일반 직원에게는 섹션 자체가 보이지 않는다.
+    departments: ['manager'],
     items: [
       { id: 'cash-position', icon: 'sync_alt', label: '자금 현황 (한눈에)', roles: ['EXECUTIVE', 'MANAGER'] },
       { id: 'payroll', icon: 'payments', label: '급여 · 임금', roles: ['EXECUTIVE', 'MANAGER', 'HR_MANAGER'] },
-      { id: 'agent-control-room', icon: 'monitoring', label: 'AI 관제실', roles: ['EXECUTIVE', 'MANAGER', 'EMPLOYEE', 'HR_MANAGER'] },
-      { id: 'agent-activity', icon: 'smart_toy', label: 'AI 에이전트 활동', roles: ['EXECUTIVE', 'MANAGER', 'EMPLOYEE', 'HR_MANAGER'] },
     ],
   },
   {
@@ -107,6 +108,10 @@ function matchesDepartment(sectionDepartments, department, role) {
   if (sectionDepartments.includes('all')) return true
   if (role === 'EXECUTIVE') return true
   if (role === 'MANAGER') return !sectionDepartments.includes('executive')
+  // HR 담당자는 관리자 범위의 섹션까지 볼 수 있어야 한다.
+  // (급여 · 임금이 임원·관리자 전용 섹션에 들어가 있기 때문)
+  // 임원 전용 섹션은 그대로 차단되고, 실제 항목 노출은 각 항목의 roles 가 결정한다.
+  if (role === 'HR_MANAGER') return !sectionDepartments.includes('executive')
   if (!department) return !sectionDepartments.includes('executive') && !sectionDepartments.includes('manager')
 
   const normalized = normalizeDepartment(department)
