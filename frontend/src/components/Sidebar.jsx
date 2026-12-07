@@ -13,51 +13,179 @@ export const SIDEBAR_MENU_ORDER_KEY = 'sidebar_menu_order_v2'
 
 export const defaultMenuSections = [
   {
-    id: 'ops',
-    title: '운영',
+    id: 'executive-home',
+    title: '대표 홈',
+    group: 'executive',
+    departments: ['executive'],
+    items: [
+      { id: 'ceo-dashboard', icon: 'monitoring', label: 'CEO 전략 대시보드', roles: ['EXECUTIVE'] },
+      { id: 'cfo-dashboard', icon: 'account_balance', label: 'CFO 재무관리', roles: ['EXECUTIVE'] },
+      { id: 'personal-task-board', icon: 'checklist', label: '개인 업무 관리', roles: ['EXECUTIVE'] },
+    ],
+  },
+  {
+    id: 'finance-management',
+    title: '재무 관리',
+    group: 'executive',
+    departments: ['manager'],
+    items: [
+      { id: 'cash-position', icon: 'sync_alt', label: '자금 현황 (한눈에)', roles: ['EXECUTIVE', 'MANAGER'] },
+      { id: 'cash-flow', icon: 'account_balance_wallet', label: '현금 흐름', roles: ['EXECUTIVE'] },
+      { id: 'e-approval', icon: 'approval', label: '지출결의 결재함', roles: ['EXECUTIVE', 'MANAGER'] },
+      { id: 'debts', icon: 'credit_score', label: '대출 / 부채', roles: ['EXECUTIVE'] },
+      { id: 'operating-expenses', icon: 'receipt_long', label: '운영 비용', roles: ['EXECUTIVE'] },
+      { id: 'support-programs', icon: 'volunteer_activism', label: '지원사업 현황', roles: ['EXECUTIVE'] },
+    ],
+  },
+  {
+    id: 'profit-product',
+    title: '손익 · 상품 수익성',
+    group: 'executive',
+    departments: ['manager'],
+    items: [
+      { id: 'profit-management', icon: 'trending_up', label: 'BEP / 손익 시뮬레이션', roles: ['EXECUTIVE'] },
+      { id: 'product-cost', icon: 'calculate', label: '제품 원가 관리', roles: ['EXECUTIVE', 'MANAGER'] },
+      { id: 'supply-price', icon: 'sell', label: '공급가 (오프라인)', roles: ['EXECUTIVE', 'MANAGER'] },
+      { id: 'customer-intelligence', icon: 'insights', label: '고객 가치 분석', roles: ['EXECUTIVE'] },
+      { id: 'customer-crm', icon: 'campaign', label: '구매주기 마케팅 (실행)', roles: ['EXECUTIVE', 'MANAGER', 'EMPLOYEE'] },
+    ],
+  },
+  {
+    id: 'operations-management',
+    title: '운영 관리',
+    group: 'executive',
+    departments: ['manager'],
+    items: [
+      { id: 'work-management', icon: 'assignment', label: '업무 진행 관리', roles: ['EXECUTIVE', 'MANAGER'] },
+      { id: 'employee-performance', icon: 'analytics', label: '직원 성과 분석', roles: ['EXECUTIVE', 'MANAGER'] },
+      { id: 'organization', icon: 'account_tree', label: '조직 관리', roles: ['EXECUTIVE'] },
+    ],
+  },
+  {
+    id: 'hr-management',
+    title: '인사 관리',
+    group: 'staff',
+    departments: ['all'],
+    items: [
+      { id: 'hr-roster', icon: 'badge', label: '직원 명부 · 인사카드', roles: ['EXECUTIVE', 'HR_MANAGER'] },
+      { id: 'attendance-admin', icon: 'schedule', label: '근태 관리', roles: ['EXECUTIVE', 'HR_MANAGER'] },
+      { id: 'payroll', icon: 'payments', label: '급여 · 임금 지급', roles: ['EXECUTIVE', 'HR_MANAGER'] },
+      { id: 'hr-leave', icon: 'beach_access', label: '휴가 · 연차 관리', roles: ['EXECUTIVE', 'HR_MANAGER'] },
+    ],
+  },
+  {
+    id: 'common',
+    title: '공통',
     group: 'staff',
     departments: ['all'],
     items: [
       { id: 'platform', icon: 'apps', label: '업무 홈', roles: ['EXECUTIVE', 'MANAGER', 'EMPLOYEE'], emphasis: true },
       { id: 'control-tower', icon: 'space_dashboard', label: '종합 상황판', roles: ['EXECUTIVE', 'MANAGER', 'EMPLOYEE'] },
-      { id: 'agent-control-room', icon: 'monitoring', label: 'AI 관제실', roles: ['EXECUTIVE', 'MANAGER', 'EMPLOYEE', 'HR_MANAGER'] },
       { id: 'agent-activity', icon: 'smart_toy', label: 'AI 에이전트 활동', roles: ['EXECUTIVE', 'MANAGER', 'EMPLOYEE', 'HR_MANAGER'] },
-      { id: 'weekly-biz-report', icon: 'summarize', label: '주간 업무 보고', roles: ['EXECUTIVE', 'MANAGER', 'EMPLOYEE'] },
-      { id: 'field-data-input', icon: 'edit_note', label: '실무 입력 (매출·광고비·재고·비용)', roles: ['EXECUTIVE', 'MANAGER', 'EMPLOYEE'] },
+
+      { id: 'agent-control-room', icon: 'monitoring', label: 'AI 관제실', roles: ['EXECUTIVE', 'MANAGER', 'EMPLOYEE', 'HR_MANAGER'] },
       { id: 'contact-log', icon: 'forum', label: '상담·미팅 기록', roles: ['EXECUTIVE', 'MANAGER', 'EMPLOYEE', 'HR_MANAGER'] },
+      { id: 'group-buy', icon: 'groups_3', label: 'AI 공동구매', roles: ['EXECUTIVE', 'MANAGER', 'EMPLOYEE', 'HR_MANAGER'] },
       { id: 'my-memo', icon: 'edit_note', label: '내 업무 메모', roles: ['EXECUTIVE', 'MANAGER', 'EMPLOYEE'] },
+      { id: 'weekly-biz-report', icon: 'summarize', label: '주간 업무 보고', roles: ['EXECUTIVE', 'MANAGER', 'EMPLOYEE'] },
+      { id: 'team-manage', icon: 'groups', label: '팀 관리', roles: ['EXECUTIVE', 'MANAGER'] },
+      { id: 'staff-dashboard', icon: 'dashboard', label: '직원 대시보드', roles: ['EXECUTIVE', 'MANAGER', 'EMPLOYEE'] },
+      { id: 'staff-work-report', icon: 'assignment_add', label: '업무 보고', roles: ['EXECUTIVE', 'MANAGER', 'EMPLOYEE'], personal: true, personalSuffix: '업무 보고' },
+      { id: 'staff-project-status', icon: 'view_timeline', label: '프로젝트 현황', roles: ['EXECUTIVE', 'MANAGER', 'EMPLOYEE'], personal: true, personalSuffix: '프로젝트 현황' },
+      { id: 'brand-health', icon: 'storefront', label: '브랜드 사업 현황', roles: ['EXECUTIVE', 'MANAGER', 'EMPLOYEE'] },
+      { id: 'field-data-input', icon: 'edit_note', label: '실무 입력 (매출·광고비·재고·비용)', roles: ['EXECUTIVE', 'MANAGER', 'EMPLOYEE'] },
+      { id: 'work-input', icon: 'edit_note', label: '내 업무 입력', roles: ['EXECUTIVE', 'MANAGER', 'EMPLOYEE'], personal: true },
+      { id: 'e-approval', icon: 'approval', label: '지출결의 (전자결재)', roles: ['EXECUTIVE', 'MANAGER', 'EMPLOYEE'] },
+      { id: 'hr-leave', icon: 'beach_access', label: '휴가 · 연차 신청', roles: ['EXECUTIVE', 'MANAGER', 'EMPLOYEE'] },
     ],
   },
   {
-    id: 'sales-stock',
-    title: '판매 · 재고',
+    id: 'production-management',
+    title: '생산 관리',
+    group: 'staff',
+    departments: ['all'],
+    items: [
+      { id: 'production-orders', icon: 'factory', label: '발주 관리', roles: ['EXECUTIVE', 'MANAGER', 'EMPLOYEE'] },
+      { id: 'production-costs', icon: 'price_change', label: '원가 추적', roles: ['EXECUTIVE', 'MANAGER', 'EMPLOYEE'] },
+    ],
+  },
+  {
+    id: 'channel-sales-management',
+    title: '채널 · 판매 관리',
     group: 'staff',
     departments: ['all'],
     items: [
       { id: 'channel-sales', icon: 'leaderboard', label: '실시간 매출', roles: ['EXECUTIVE', 'MANAGER', 'EMPLOYEE'] },
+      { id: 'channel-operations', icon: 'storefront', label: '채널 운영', roles: ['EXECUTIVE', 'MANAGER', 'EMPLOYEE'] },
+      { id: 'customer-inquiry', icon: 'forum', label: 'CS 문의', roles: ['EXECUTIVE', 'MANAGER', 'EMPLOYEE'] },
+      { id: 'channel-credentials', icon: 'encrypted', label: '채널 계정 관리', roles: ['EXECUTIVE', 'MANAGER'] },
+      { id: 'playauto-product-edit', icon: 'edit_square', label: '상품 정보 수정', roles: ['EXECUTIVE', 'MANAGER'] },
       { id: 'inventory', icon: 'warehouse', label: '재고 현황', roles: ['EXECUTIVE', 'MANAGER', 'EMPLOYEE'] },
-      { id: 'customer-crm', icon: 'campaign', label: '구매주기 마케팅 (실행)', roles: ['EXECUTIVE', 'MANAGER', 'EMPLOYEE'] },
+      { id: 'product-movement', icon: 'inventory', label: '제품 출입고', roles: ['EXECUTIVE', 'MANAGER', 'EMPLOYEE'] },
+      { id: 'inventory-flow', icon: 'sync_alt', label: '입출고 관리', roles: ['EXECUTIVE', 'MANAGER', 'EMPLOYEE'] },
+      { id: 'inventory-forecast', icon: 'query_stats', label: '재고 예측', roles: ['EXECUTIVE', 'MANAGER', 'EMPLOYEE'] },
+      { id: 'partners', icon: 'groups', label: '거래처 관리', roles: ['EXECUTIVE', 'MANAGER'] },
+      { id: 'partner-payment', icon: 'account_balance', label: '입출금 관리', roles: ['EXECUTIVE', 'MANAGER'] },
+      { id: 'settlement-schedule', icon: 'payments', label: '거래처별 정산 예정현황', roles: ['EXECUTIVE', 'MANAGER', 'EMPLOYEE'] },
     ],
   },
   {
-    id: 'management',
-    title: '경영 · 관리',
-    group: 'executive',
-    // 임원·관리자 전용. 일반 직원에게는 섹션 자체가 보이지 않는다.
-    departments: ['manager'],
+    id: 'performance-incentive',
+    title: '성과 · 인센티브 관리',
+    group: 'staff',
+    departments: ['all'],
     items: [
-      { id: 'cash-position', icon: 'sync_alt', label: '자금 현황 (한눈에)', roles: ['EXECUTIVE', 'MANAGER'] },
-      { id: 'payroll', icon: 'payments', label: '급여 · 임금', roles: ['EXECUTIVE', 'MANAGER', 'HR_MANAGER'] },
+      { id: 'kpi-performance', icon: 'military_tech', label: 'KPI 성과급', roles: ['EXECUTIVE', 'MANAGER'] },
+      { id: 'incentive-online', icon: 'bar_chart', label: '온라인 성과', roles: ['EXECUTIVE', 'MANAGER'] },
+      { id: 'incentive-clients', icon: 'handshake', label: '거래처 성과', roles: ['EXECUTIVE', 'MANAGER'] },
+      { id: 'incentive-summary', icon: 'payments', label: '직원별 예상 인센티브', roles: ['EXECUTIVE', 'MANAGER', 'EMPLOYEE'] },
+    ],
+  }, {
+    id: 'settings',
+    title: '설정',
+    group: 'staff',
+    departments: ['all'],
+    items: [
+      { id: 'channel-api-settings', icon: 'api', label: '채널 API 관리', roles: ['EXECUTIVE', 'MANAGER'] },
+    ],
+  },
+
+  {
+    id: 'marketing',
+    title: '프로젝트',
+    group: 'staff',
+    departments: ['marketing'],
+    items: [
+      { id: 'promotion-margin', icon: 'sell', label: '실시간 프로젝트', roles: ['EXECUTIVE', 'MANAGER', 'EMPLOYEE'] },
+      { id: 'promotion-history', icon: 'receipt_long', label: '프로모션 내역', roles: ['EXECUTIVE', 'MANAGER', 'EMPLOYEE'] },
+      { id: 'ad-performance', icon: 'campaign', label: '광고 성과', roles: ['EXECUTIVE', 'MANAGER', 'EMPLOYEE'] },
+      { id: 'marketing-agent', icon: 'auto_awesome', label: '마케팅 에이전트', roles: ['EXECUTIVE', 'MANAGER', 'EMPLOYEE'] },
+      { id: 'blog-auto-publish', icon: 'rss_feed', label: '블로그 자동 배포 AI', roles: ['EXECUTIVE', 'MANAGER'] },
+      { id: 'ai-review-center', icon: 'smart_toy', label: 'AI 고객 인텔리전스 센터', roles: ['EXECUTIVE', 'MANAGER', 'EMPLOYEE'] },
+      { id: 'cs-auto-reply', icon: 'auto_fix_high', label: 'CS 자동답변', roles: ['EXECUTIVE', 'MANAGER'] },
+    ],
+  },
+  {
+    id: 'accounting-sales',
+    title: '회계 · 영업',
+    group: 'staff',
+    departments: ['accounting', 'sales'],
+    items: [
+      { id: 'consulting-revenue', icon: 'business_center', label: '컨설팅 매출', roles: ['EXECUTIVE', 'MANAGER', 'EMPLOYEE'] },
+      { id: 'export-pipeline', icon: 'public', label: '수출 파이프라인', roles: ['EXECUTIVE', 'MANAGER', 'EMPLOYEE'] },
+      { id: 'payroll', icon: 'payments', label: '임금 지급 내역', roles: ['EXECUTIVE', 'MANAGER'] },
+      { id: 'quotation', icon: 'receipt', label: '견적서 출력', roles: ['EXECUTIVE', 'MANAGER', 'EMPLOYEE'] },
     ],
   },
   {
     id: 'system',
     title: '시스템',
-    group: 'staff',
+    group: 'system',
     departments: ['all'],
     items: [
+      { id: 'platform-admin', icon: 'admin_panel_settings', label: '플랫폼 관리', roles: ['EXECUTIVE'] },
       { id: 'account', icon: 'account_circle', label: '내 계정', roles: ['EXECUTIVE', 'MANAGER', 'EMPLOYEE'] },
-      { id: 'channel-api-settings', icon: 'api', label: '채널 API 관리', roles: ['EXECUTIVE', 'MANAGER'] },
+      { id: 'attendance-admin', icon: 'badge', label: '출퇴근 기록', roles: ['EXECUTIVE'] },
       { id: 'menu-order-settings', icon: 'swap_vert', label: '카테고리 이동', roles: ['EXECUTIVE'] },
       { id: 'settings', icon: 'settings', label: '설정', roles: ['EXECUTIVE'] },
     ],
@@ -108,10 +236,6 @@ function matchesDepartment(sectionDepartments, department, role) {
   if (sectionDepartments.includes('all')) return true
   if (role === 'EXECUTIVE') return true
   if (role === 'MANAGER') return !sectionDepartments.includes('executive')
-  // HR 담당자는 관리자 범위의 섹션까지 볼 수 있어야 한다.
-  // (급여 · 임금이 임원·관리자 전용 섹션에 들어가 있기 때문)
-  // 임원 전용 섹션은 그대로 차단되고, 실제 항목 노출은 각 항목의 roles 가 결정한다.
-  if (role === 'HR_MANAGER') return !sectionDepartments.includes('executive')
   if (!department) return !sectionDepartments.includes('executive') && !sectionDepartments.includes('manager')
 
   const normalized = normalizeDepartment(department)
