@@ -273,12 +273,111 @@ function PartnerDetail({ partner, commissions, preview, onPreview, onClosePrevie
         </div>
       ) : null}
 
+      <ProfilePanel partner={partner} onChanged={onChanged} onMessage={onMessage} />
+
       <RatePanel partner={partner} role={role} onChanged={onChanged} onMessage={onMessage} />
 
       <AutoSyncPanel partner={partner} onChanged={onChanged} onMessage={onMessage} />
 
       <CommissionPanel partner={partner} commissions={commissions} onChanged={onChanged} onMessage={onMessage} />
     </section>
+  )
+}
+
+/**
+ * 파트너 기본 정보 수정. 등록한 뒤에도 담당자가 바꿀 수 있어야 한다.
+ * 돈에 영향을 주지 않는 항목이라 직원도 고칠 수 있다. (수수료율은 아래 RatePanel에서 따로 막는다)
+ */
+function ProfilePanel({ partner, onChanged, onMessage }) {
+  const toForm = (p) => ({
+    name: p.name || '',
+    channel: p.channel || '인스타그램',
+    contact: p.contact || '',
+    ownerName: p.owner_name || '',
+    memo: p.memo || '',
+  })
+
+  const [form, setForm] = useState(() => toForm(partner))
+  const [open, setOpen] = useState(false)
+  const [busy, setBusy] = useState(false)
+
+  useEffect(() => { setForm(toForm(partner)); setOpen(false) }, [partner.id])
+
+  const saved = toForm(partner)
+  const dirty = Object.keys(saved).some((k) => (form[k] || '') !== (saved[k] || ''))
+
+  const save = async () => {
+    if (!form.name.trim()) { onMessage('파트너 이름은 비울 수 없습니다.'); return }
+    setBusy(true)
+    try {
+      // 바뀐 항목만 보낸다. 서버도 보낸 항목만 고친다.
+      const body = {}
+      Object.keys(saved).forEach((k) => { if ((form[k] || '') !== (saved[k] || '')) body[k] = form[k].trim() })
+      await updatePartner(partner.id, body)
+      await onChanged()
+      onMessage('파트너 정보를 저장했습니다.')
+    } catch (e) {
+      onMessage(e?.response?.data?.message || '저장하지 못했습니다.')
+    } finally { setBusy(false) }
+  }
+
+  return (
+    <div className={`${card} p-5`}>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h3 className="text-sm font-black text-slate-950">파트너 정보</h3>
+        <button type="button" onClick={() => { setForm(toForm(partner)); setOpen((v) => !v) }}
+                className={`${btn} border border-slate-300 text-slate-600`}>
+          {open ? '닫기' : '수정'}
+        </button>
+      </div>
+
+      {!open ? (
+        <p className="mt-2 text-sm font-bold text-slate-700">
+          {partner.channel || '채널 없음'}
+          <span className="text-slate-400"> · {partner.contact || '연락처 없음'}</span>
+          <span className="text-slate-400"> · 담당 {partner.owner_name || '미지정'}</span>
+          {partner.memo ? <span className="mt-1 block text-xs font-bold text-slate-500">{partner.memo}</span> : null}
+        </p>
+      ) : (
+        <>
+          <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
+            <label className="text-xs font-bold text-slate-500">
+              이름 · 채널명
+              <input className={`${field} mt-1`} value={form.name}
+                     onChange={(e) => setForm({ ...form, name: e.target.value })} />
+            </label>
+            <label className="text-xs font-bold text-slate-500">
+              채널
+              <select className={`${field} mt-1`} value={form.channel}
+                      onChange={(e) => setForm({ ...form, channel: e.target.value })}>
+                {CHANNELS.map((c) => <option key={c} value={c}>{c}</option>)}
+              </select>
+            </label>
+            <label className="text-xs font-bold text-slate-500">
+              연락 수단
+              <input className={`${field} mt-1`} placeholder="이메일 · 전화 등" value={form.contact}
+                     onChange={(e) => setForm({ ...form, contact: e.target.value })} />
+            </label>
+            <label className="text-xs font-bold text-slate-500">
+              우리 쪽 담당자
+              <input className={`${field} mt-1`} placeholder="이름" value={form.ownerName}
+                     onChange={(e) => setForm({ ...form, ownerName: e.target.value })} />
+            </label>
+            <label className="text-xs font-bold text-slate-500 sm:col-span-2">
+              메모 (파트너에게는 보이지 않습니다)
+              <input className={`${field} mt-1`} value={form.memo}
+                     onChange={(e) => setForm({ ...form, memo: e.target.value })} />
+            </label>
+          </div>
+          <div className="mt-3 flex justify-end">
+            <button type="button" onClick={save} disabled={!dirty || busy}
+                    className={`${btn} bg-slate-900 text-white disabled:opacity-40`}>
+              {busy ? '저장 중…' : '저장'}
+            </button>
+          </div>
+        </>
+      )}
+    </div>
   )
 }
 
