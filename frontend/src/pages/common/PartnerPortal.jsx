@@ -222,6 +222,9 @@ export default function PartnerPortal({ token = null, data: givenData = null }) 
           <p>이 주소는 회원님 전용입니다. 다른 분과 공유하지 말아 주세요.</p>
           <p className="mt-1">계좌 정보는 이 화면에서 받지 않습니다. 담당자가 따로 확인합니다.</p>
           <p className="mt-2 text-slate-500">문의: 주식회사 내일그룹 공동구매 담당</p>
+          <p className="mt-1 text-slate-500">
+            유선 문의 : <a href="tel:07082110751" className="text-slate-700 underline">070 8211 0751</a>
+          </p>
         </footer>
       </div>
     </Shell>
