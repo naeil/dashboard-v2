@@ -551,7 +551,8 @@ function AutoSyncPanel({ partner, onChanged, onMessage }) {
       </div>
       <p className="mt-2 text-xs font-bold text-slate-500">
         공구 상품명에는 판매자 이름이 들어갑니다. 그 이름을 키워드로 넣어 두면 플레이오토 주문에서
-        이 파트너 판매분만 골라 매일 새벽에 적립에 반영합니다. 띄어쓰기는 무시합니다.
+        이 파트너 판매분만 골라 <b>5시간마다</b> 적립에 반영합니다. 띄어쓰기는 무시합니다.
+        (00:20 · 05:20 · 10:20 · 15:20 · 20:20)
       </p>
 
       <div className="mt-3 flex flex-wrap items-end gap-2">
@@ -663,9 +664,10 @@ function CommissionPanel({ partner, commissions, onChanged, onMessage }) {
 
   return (
     <div className={`${card} p-5`}>
-      <h3 className="mb-3 text-sm font-black text-slate-950">판매 실적 입력</h3>
+      <h3 className="mb-1 text-sm font-black text-slate-950">판매 실적 직접 입력</h3>
       <p className="mb-3 text-xs font-bold text-slate-500">
-        공구가 끝나면 엑셀에서 확인한 숫자를 넣어 주세요. 수수료는 자동으로 계산됩니다.
+        매칭 키워드가 있으면 <b>평소에는 쓸 일이 없습니다.</b> 판매 실적은 플레이오토에서 5시간마다
+        자동으로 들어옵니다. 플레이오토에 안 잡히는 건(공동구매 외 채널, 수기 정산 등)만 여기에 넣어 주세요.
         구매확정 전이면 <b>구매확정 대기</b>로 두고, 확정된 뒤에 <b>확정</b>으로 바꿔 주세요.
       </p>
       <form onSubmit={submit} className="grid grid-cols-2 gap-2 lg:grid-cols-3">
