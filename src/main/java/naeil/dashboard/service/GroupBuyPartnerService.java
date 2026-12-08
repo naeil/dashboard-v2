@@ -473,4 +473,50 @@ public class GroupBuyPartnerService {
         try { return java.sql.Date.valueOf(LocalDate.parse(s)); }
         catch (Exception e) { return null; }
     }
+
+    /**
+     * 파트너를 고르기 전에 보여 줄 전체 현황.
+     * 월별 매출 추이와 파트너별 비중을 한 번에 돌려준다. 자동 집계된 주문만 본다.
+     */
+    public Map<String, Object> summary(Long companyId) {
+        List<Map<String, Object>> monthly = jdbcTemplate.queryForList("""
+                SELECT TO_CHAR(ord_time AT TIME ZONE 'Asia/Seoul', 'YYYY-MM') AS ym,
+                       COALESCE(SUM(goods_amt) FILTER (WHERE bucket = 'CONFIRMED'), 0) AS confirmed_amt,
+                       COALESCE(SUM(goods_amt) FILTER (WHERE bucket = 'PENDING'), 0) AS pending_amt,
+                       COALESCE(SUM(goods_amt) FILTER (WHERE bucket = 'CANCELLED'), 0) AS cancelled_amt,
+                       COUNT(*) FILTER (WHERE bucket <> 'CANCELLED') AS order_count
+                  FROM group_buy_order
+                 WHERE company_id = ? AND ord_time IS NOT NULL
+                 GROUP BY 1
+                 ORDER BY 1
+                """, companyId);
+
+        List<Map<String, Object>> byPartner = jdbcTemplate.queryForList("""
+                SELECT p.id, p.name, p.commission_rate,
+                       COALESCE(SUM(o.goods_amt) FILTER (WHERE o.bucket <> 'CANCELLED'), 0) AS sales_amount,
+                       COUNT(o.uniq) FILTER (WHERE o.bucket <> 'CANCELLED') AS order_count,
+                       MAX(o.ord_time) AS last_order_at
+                  FROM group_buy_partner p
+                  LEFT JOIN group_buy_order o ON o.partner_id = p.id
+                 WHERE p.company_id = ?
+                 GROUP BY p.id, p.name, p.commission_rate
+                 ORDER BY sales_amount DESC
+                """, companyId);
+
+        Map<String, Object> totals = jdbcTemplate.queryForMap("""
+                SELECT COALESCE(SUM(goods_amt) FILTER (WHERE bucket <> 'CANCELLED'), 0) AS sales_amount,
+                       COALESCE(SUM(goods_amt) FILTER (WHERE bucket = 'CONFIRMED'), 0) AS confirmed_amount,
+                       COALESCE(SUM(goods_amt) FILTER (WHERE bucket = 'PENDING'), 0) AS pending_amount,
+                       COUNT(*) FILTER (WHERE bucket <> 'CANCELLED') AS order_count,
+                       COUNT(*) FILTER (WHERE bucket = 'CANCELLED') AS cancelled_count,
+                       MAX(ord_time) AS last_order_at
+                  FROM group_buy_order WHERE company_id = ?
+                """, companyId);
+
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("monthly", monthly);
+        out.put("byPartner", byPartner);
+        out.put("totals", totals);
+        return out;
+    }
 }

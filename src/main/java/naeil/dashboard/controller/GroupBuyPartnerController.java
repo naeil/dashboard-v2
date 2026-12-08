@@ -47,6 +47,12 @@ public class GroupBuyPartnerController {
         return ResponseEntity.ok(service.listPartners(DEFAULT_COMPANY_ID));
     }
 
+    /** 파트너를 고르기 전 오른쪽 칸에 띄울 전체 매출 현황. */
+    @GetMapping("/summary")
+    public ResponseEntity<Map<String, Object>> summary() {
+        return ResponseEntity.ok(service.summary(DEFAULT_COMPANY_ID));
+    }
+
     @PostMapping
     public ResponseEntity<Map<String, Object>> create(@RequestBody Map<String, Object> body) {
         return ResponseEntity.ok(service.createPartner(DEFAULT_COMPANY_ID, body));
