@@ -38,6 +38,7 @@ public class AuthInterceptor implements HandlerInterceptor {
                 || "/api/health".equals(path)
                 || "/api/public/notices".equals(path)
                 || "/api/public/login-banner".equals(path)
+                || path.startsWith("/api/public/partner/")
                 || path.startsWith("/api/executive/diag/")) {
             return true;
         }
