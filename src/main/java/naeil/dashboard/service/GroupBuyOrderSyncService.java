@@ -249,7 +249,7 @@ public class GroupBuyOrderSyncService {
                             order_count, sales_amount, cancel_amount, commission_rate, commission_amount,
                             status, source, sync_key, created_by, created_at, updated_at)
                     VALUES (?, ?, ?, ?, ?, ?, 0, ?, ?, ?, 'PLAYAUTO', ?, '자동 집계', NOW(), NOW())
-                    ON CONFLICT (sync_key) DO UPDATE SET
+                    ON CONFLICT (sync_key) WHERE sync_key IS NOT NULL DO UPDATE SET
                         title = EXCLUDED.title,
                         period_start = EXCLUDED.period_start,
                         period_end = EXCLUDED.period_end,
