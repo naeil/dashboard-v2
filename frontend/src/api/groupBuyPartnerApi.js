@@ -8,6 +8,13 @@ export const createPartner = (body) => api.post('/group-buy-partners', body).the
 export const updatePartner = (id, body) => api.put(`/group-buy-partners/${id}`, body).then((r) => r.data)
 export const regenerateToken = (id) => api.post(`/group-buy-partners/${id}/token`).then((r) => r.data)
 
+export const syncPartner = (id, from, to) =>
+  api.post(`/group-buy-partners/${id}/sync`, null, { params: { from, to } }).then((r) => r.data)
+export const getPartnerOrders = (id, from, to) =>
+  api.get(`/group-buy-partners/${id}/orders`, { params: { from, to } }).then((r) => r.data)
+export const getRateChanges = (id) =>
+  api.get(`/group-buy-partners/${id}/rate-changes`).then((r) => r.data)
+
 export const getCommissions = (id) => api.get(`/group-buy-partners/${id}/commissions`).then((r) => r.data)
 export const addCommission = (id, body) => api.post(`/group-buy-partners/${id}/commissions`, body).then((r) => r.data)
 export const setCommissionStatus = (commissionId, status) =>
