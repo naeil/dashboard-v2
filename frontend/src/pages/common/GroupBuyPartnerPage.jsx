@@ -150,6 +150,19 @@ function PartnerList({ partners, loading, selectedId, onSelect, onCreated }) {
         </button>
       </div>
 
+      {/* 파트너를 고른 뒤에도 전체 매출 화면으로 돌아올 수 있어야 한다. */}
+      <button
+        type="button"
+        onClick={() => onSelect(null)}
+        className={`mb-3 w-full rounded-xl border px-3 py-2.5 text-left text-xs font-black transition-colors ${
+          selectedId === null
+            ? 'border-slate-900 bg-slate-900 text-white'
+            : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+        }`}
+      >
+        전체 매출 현황
+      </button>
+
       {open ? (
         <form onSubmit={submit} className="mb-4 space-y-2 rounded-xl bg-slate-50 p-3">
           <input className={field} placeholder="이름 · 채널명" value={form.name}
