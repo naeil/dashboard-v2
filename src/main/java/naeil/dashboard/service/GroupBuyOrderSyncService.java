@@ -59,7 +59,7 @@ public class GroupBuyOrderSyncService {
         }
 
         LocalDate to = LocalDate.now(SEOUL);
-        LocalDate from = to.minusDays(clampDays(days));
+        LocalDate from = to.minusDays(Math.max(1, Math.min(days, MAX_RANGE_DAYS)));
         JsonNode orders = fetchOrders(from, to);
         if (orders == null) {
             return Map.of("partners", partners.size(), "matched", 0, "error", "플레이오토에서 주문을 가져오지 못했습니다.");
@@ -79,8 +79,11 @@ public class GroupBuyOrderSyncService {
                 "from", from.format(DAY), "to", to.format(DAY));
     }
 
-    /** 파트너 한 명을 지금 바로 다시 집계한다. 화면의 '지금 집계' 버튼이 쓴다. */
-    public Map<String, Object> syncPartner(Long partnerId, Integer days) {
+    /**
+     * 파트너 한 명을 지금 바로 다시 집계한다. 화면의 '지금 집계' 버튼이 쓴다.
+     * 조회 기간을 직접 넘길 수 있다. 비워 두면 최근 90일을 본다.
+     */
+    public Map<String, Object> syncPartner(Long partnerId, LocalDate fromDate, LocalDate toDate) {
         List<Map<String, Object>> rows = jdbcTemplate.queryForList(
                 "SELECT id, name, match_keyword FROM group_buy_partner WHERE company_id = ? AND id = ?",
                 DEFAULT_COMPANY_ID, partnerId);
@@ -92,8 +95,15 @@ public class GroupBuyOrderSyncService {
             throw new CustomException(400, "매칭 키워드를 먼저 등록해 주세요. 상품명에 들어가는 판매자 이름입니다.");
         }
 
-        LocalDate to = LocalDate.now(SEOUL);
-        LocalDate from = to.minusDays(clampDays(days == null ? DEFAULT_RANGE_DAYS : days));
+        LocalDate today = LocalDate.now(SEOUL);
+        LocalDate to = toDate == null ? today : toDate;
+        LocalDate from = fromDate == null ? to.minusDays(DEFAULT_RANGE_DAYS) : fromDate;
+        if (from.isAfter(to)) throw new CustomException(400, "시작일이 마감일보다 뒤입니다.");
+        if (to.isAfter(today)) to = today;
+        if (from.plusDays(MAX_RANGE_DAYS).isBefore(to)) {
+            throw new CustomException(400, "한 번에 조회할 수 있는 기간은 " + MAX_RANGE_DAYS + "일까지입니다.");
+        }
+
         JsonNode orders = fetchOrders(from, to);
         if (orders == null) throw new CustomException(502, "플레이오토에서 주문을 가져오지 못했습니다.");
 
@@ -101,20 +111,26 @@ public class GroupBuyOrderSyncService {
         return Map.of("matched", matched, "from", from.format(DAY), "to", to.format(DAY));
     }
 
-    /** 자동 집계로 들어온 주문 원본을 최근 순으로 돌려준다. */
-    public List<Map<String, Object>> listOrders(Long partnerId) {
-        return jdbcTemplate.queryForList("""
+    /** 자동 집계로 들어온 주문 원본. 기간을 주면 그 기간만 본다. */
+    public List<Map<String, Object>> listOrders(Long partnerId, LocalDate from, LocalDate to) {
+        StringBuilder sql = new StringBuilder("""
                 SELECT uniq, shop_name, shop_sale_name, ord_status, ord_time,
                        pay_amt, ship_cost, goods_amt, bucket, synced_at
                   FROM group_buy_order
                  WHERE partner_id = ?
-                 ORDER BY ord_time DESC NULLS LAST
-                 LIMIT 300
-                """, partnerId);
-    }
-
-    private static int clampDays(int days) {
-        return Math.max(1, Math.min(days, MAX_RANGE_DAYS));
+                """);
+        List<Object> args = new ArrayList<>();
+        args.add(partnerId);
+        if (from != null) {
+            sql.append(" AND ord_time >= ?");
+            args.add(from.atStartOfDay(SEOUL).toOffsetDateTime());
+        }
+        if (to != null) {
+            sql.append(" AND ord_time < ?");
+            args.add(to.plusDays(1).atStartOfDay(SEOUL).toOffsetDateTime());
+        }
+        sql.append(" ORDER BY ord_time DESC NULLS LAST LIMIT 500");
+        return jdbcTemplate.queryForList(sql.toString(), args.toArray());
     }
 
     private JsonNode fetchOrders(LocalDate from, LocalDate to) {
@@ -187,7 +203,11 @@ public class GroupBuyOrderSyncService {
     }
 
     /**
-     * 자동 적립 행을 다시 만든다. 확정분과 대기분을 한 행씩 둔다.
+     * 자동 적립 행을 다시 만든다. 월 단위로, 확정분과 대기분을 나눠 한 행씩 둔다.
+     *
+     * 월별로 쪼개는 이유: 한 줄에 전 기간을 합쳐 두면 "이 금액이 언제 판 건지" 확인할 수 없다.
+     * 파트너 화면에도 "2026년 11월분 / 12월분"으로 보이고, 날짜로 대조할 수 있다.
+     *
      * 이미 지급 요청에 묶인 행(payout_id 있음)은 금액이 바뀌면 안 되므로 건드리지 않는다.
      */
     private void rebuildCommissions(Long partnerId) {
@@ -195,31 +215,42 @@ public class GroupBuyOrderSyncService {
                 "SELECT commission_rate FROM group_buy_partner WHERE id = ?", partnerId);
         double rate = ((Number) partner.get("commission_rate")).doubleValue();
 
-        for (String bucket : List.of("CONFIRMED", "PENDING")) {
-            Map<String, Object> agg = jdbcTemplate.queryForMap("""
-                    SELECT COALESCE(SUM(goods_amt), 0) AS amt, COUNT(*) AS cnt,
-                           MIN(ord_time)::date AS first_day, MAX(ord_time)::date AS last_day
-                      FROM group_buy_order WHERE partner_id = ? AND bucket = ?
-                    """, partnerId, bucket);
+        // 월 × 구분별로 묶는다. ord_time이 없는 주문은 집계에서 뺀다. (기간을 확인할 수 없는 건)
+        List<Map<String, Object>> groups = jdbcTemplate.queryForList("""
+                SELECT TO_CHAR(ord_time AT TIME ZONE 'Asia/Seoul', 'YYYY-MM') AS ym,
+                       bucket,
+                       COALESCE(SUM(goods_amt), 0) AS amt,
+                       COUNT(*) AS cnt,
+                       MIN(ord_time AT TIME ZONE 'Asia/Seoul')::date AS first_day,
+                       MAX(ord_time AT TIME ZONE 'Asia/Seoul')::date AS last_day
+                  FROM group_buy_order
+                 WHERE partner_id = ? AND bucket IN ('CONFIRMED', 'PENDING') AND ord_time IS NOT NULL
+                 GROUP BY 1, 2
+                """, partnerId);
 
-            long amount = ((Number) agg.get("amt")).longValue();
-            int count = ((Number) agg.get("cnt")).intValue();
-            String syncKey = partnerId + ":PLAYAUTO:" + bucket;
+        // 이번에 다시 만든 키만 남기고, 주문이 사라진 지난 행은 지운다.
+        List<String> keptKeys = new ArrayList<>();
+
+        for (Map<String, Object> g : groups) {
+            String ym = String.valueOf(g.get("ym"));
+            String bucket = String.valueOf(g.get("bucket"));
             boolean confirmed = "CONFIRMED".equals(bucket);
-
-            if (count == 0) {
-                jdbcTemplate.update(
-                        "DELETE FROM group_buy_commission WHERE sync_key = ? AND payout_id IS NULL", syncKey);
-                continue;
-            }
+            long amount = ((Number) g.get("amt")).longValue();
+            int count = ((Number) g.get("cnt")).intValue();
+            String syncKey = partnerId + ":PLAYAUTO:" + bucket + ":" + ym;
+            keptKeys.add(syncKey);
 
             long commission = Math.round(amount * rate / 100.0);
+            String title = ym.substring(0, 4) + "년 " + Integer.parseInt(ym.substring(5)) + "월 공동구매 판매분 ("
+                    + (confirmed ? "구매확정" : "확정 대기") + ")";
+
             jdbcTemplate.update("""
                     INSERT INTO group_buy_commission (partner_id, title, period_start, period_end,
                             order_count, sales_amount, cancel_amount, commission_rate, commission_amount,
                             status, source, sync_key, created_by, created_at, updated_at)
                     VALUES (?, ?, ?, ?, ?, ?, 0, ?, ?, ?, 'PLAYAUTO', ?, '자동 집계', NOW(), NOW())
                     ON CONFLICT (sync_key) DO UPDATE SET
+                        title = EXCLUDED.title,
                         period_start = EXCLUDED.period_start,
                         period_end = EXCLUDED.period_end,
                         order_count = EXCLUDED.order_count,
@@ -229,10 +260,24 @@ public class GroupBuyOrderSyncService {
                         updated_at = NOW()
                     WHERE group_buy_commission.payout_id IS NULL
                     """,
-                    partnerId,
-                    "공동구매 판매분 (" + (confirmed ? "구매확정" : "확정 대기") + ")",
-                    agg.get("first_day"), agg.get("last_day"), count, amount, rate, commission,
+                    partnerId, title, g.get("first_day"), g.get("last_day"), count, amount, rate, commission,
                     confirmed ? "CONFIRMED" : "PENDING", syncKey);
+        }
+
+        // 주문이 전부 취소되어 빈 달이 된 자동 집계 행은 치운다. 지급에 묶인 행은 남긴다.
+        if (keptKeys.isEmpty()) {
+            jdbcTemplate.update(
+                    "DELETE FROM group_buy_commission WHERE partner_id = ? AND source = 'PLAYAUTO' AND payout_id IS NULL",
+                    partnerId);
+        } else {
+            String holes = String.join(",", keptKeys.stream().map(k -> "?").toList());
+            List<Object> args = new ArrayList<>();
+            args.add(partnerId);
+            args.addAll(keptKeys);
+            jdbcTemplate.update(
+                    "DELETE FROM group_buy_commission WHERE partner_id = ? AND source = 'PLAYAUTO' "
+                            + "AND payout_id IS NULL AND sync_key NOT IN (" + holes + ")",
+                    args.toArray());
         }
     }
 

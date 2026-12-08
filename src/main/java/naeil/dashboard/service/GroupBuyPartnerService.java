@@ -79,24 +79,85 @@ public class GroupBuyPartnerService {
         return getPartner(companyId, id);
     }
 
+    /**
+     * 파트너 정보 수정.
+     *
+     * 수수료율은 돈과 직결되므로 대표·관리자만 바꿀 수 있고, 바꾼 기록을 남긴다.
+     * 외부 파트너 전용 페이지에는 수정 경로가 아예 없다.
+     */
     @Transactional
-    public Map<String, Object> updatePartner(Long companyId, Long id, Map<String, Object> body) {
-        getPartner(companyId, id);
-        jdbcTemplate.update("""
-                UPDATE group_buy_partner
-                   SET name = COALESCE(?, name), channel = ?, contact = ?, owner_name = ?,
-                       commission_rate = COALESCE(?, commission_rate),
-                       payout_threshold = COALESCE(?, payout_threshold),
-                       token_enabled = COALESCE(?, token_enabled),
-                       memo = ?, match_keyword = ?, updated_at = NOW()
-                 WHERE company_id = ? AND id = ?
-                """, text(body.get("name")), text(body.get("channel")), text(body.get("contact")),
-                text(body.get("ownerName")),
-                body.get("commissionRate") == null ? null : rate(body.get("commissionRate"), 15),
-                body.get("payoutThreshold") == null ? null : intOr(body.get("payoutThreshold"), 50000),
-                body.get("tokenEnabled") == null ? null : Boolean.valueOf(String.valueOf(body.get("tokenEnabled"))),
-                text(body.get("memo")), text(body.get("matchKeyword")), companyId, id);
+    public Map<String, Object> updatePartner(Long companyId, Long id, Map<String, Object> body, String actorRole,
+                                             String actorName) {
+        Map<String, Object> before = getPartner(companyId, id);
+
+        Double newRate = body.get("commissionRate") == null ? null : rate(body.get("commissionRate"), 15);
+        double oldRate = ((Number) before.get("commission_rate")).doubleValue();
+        boolean rateChanged = newRate != null && Math.abs(newRate - oldRate) > 0.0001;
+
+        if (rateChanged && !canEditRate(actorRole)) {
+            throw new CustomException(403, "수수료율은 대표·관리자만 바꿀 수 있습니다. 담당자에게 요청해 주세요.");
+        }
+
+        // 보낸 항목만 바꾼다. 링크 켜고 끄기처럼 한 항목만 보내는 호출이 다른 값을 지우면 안 된다.
+        List<String> sets = new ArrayList<>();
+        List<Object> args = new ArrayList<>();
+        if (body.containsKey("name")) {
+            String name = text(body.get("name"));
+            if (name == null) throw new CustomException(400, "파트너 이름은 비울 수 없습니다.");
+            sets.add("name = ?"); args.add(name);
+        }
+        if (body.containsKey("channel")) { sets.add("channel = ?"); args.add(text(body.get("channel"))); }
+        if (body.containsKey("contact")) { sets.add("contact = ?"); args.add(text(body.get("contact"))); }
+        if (body.containsKey("ownerName")) { sets.add("owner_name = ?"); args.add(text(body.get("ownerName"))); }
+        if (body.containsKey("memo")) { sets.add("memo = ?"); args.add(text(body.get("memo"))); }
+        if (body.containsKey("matchKeyword")) { sets.add("match_keyword = ?"); args.add(text(body.get("matchKeyword"))); }
+        if (newRate != null) { sets.add("commission_rate = ?"); args.add(newRate); }
+        if (body.get("payoutThreshold") != null) {
+            sets.add("payout_threshold = ?"); args.add(intOr(body.get("payoutThreshold"), 50000));
+        }
+        if (body.get("tokenEnabled") != null) {
+            sets.add("token_enabled = ?"); args.add(Boolean.valueOf(String.valueOf(body.get("tokenEnabled"))));
+        }
+        if (sets.isEmpty()) return before;
+
+        sets.add("updated_at = NOW()");
+        args.add(companyId);
+        args.add(id);
+        jdbcTemplate.update("UPDATE group_buy_partner SET " + String.join(", ", sets)
+                + " WHERE company_id = ? AND id = ?", args.toArray());
+
+        if (rateChanged) {
+            jdbcTemplate.update("""
+                    INSERT INTO group_buy_rate_change_log (company_id, partner_id, old_rate, new_rate, changed_by)
+                    VALUES (?, ?, ?, ?, ?)
+                    """, companyId, id, oldRate, newRate, actorName);
+            // 수수료율이 바뀌면 아직 지급되지 않은 자동 집계 금액을 새 비율로 다시 계산한다.
+            jdbcTemplate.update("""
+                    UPDATE group_buy_commission
+                       SET commission_rate = ?,
+                           commission_amount = ROUND((sales_amount - cancel_amount) * ? / 100.0),
+                           updated_at = NOW()
+                     WHERE partner_id = ? AND source = 'PLAYAUTO' AND payout_id IS NULL AND status <> 'PAID'
+                    """, newRate, newRate, id);
+        }
         return getPartner(companyId, id);
+    }
+
+    /** 수수료율을 바꿀 수 있는 역할. 대표와 관리자만 해당한다. */
+    private static boolean canEditRate(String role) {
+        return "EXECUTIVE".equals(role) || "MANAGER".equals(role);
+    }
+
+    /** 수수료율 변경 기록. 파트너와 금액이 어긋났을 때 근거로 본다. */
+    public List<Map<String, Object>> listRateChanges(Long companyId, Long partnerId) {
+        getPartner(companyId, partnerId);
+        return jdbcTemplate.queryForList("""
+                SELECT old_rate, new_rate, changed_by, changed_at
+                  FROM group_buy_rate_change_log
+                 WHERE partner_id = ?
+                 ORDER BY changed_at DESC
+                 LIMIT 50
+                """, partnerId);
     }
 
     /** 링크가 유출됐을 때 끊고 새로 발급한다. 이전 링크는 즉시 동작하지 않는다. */
