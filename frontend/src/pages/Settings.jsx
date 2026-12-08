@@ -438,6 +438,8 @@ export default function Settings({ isExpanded }) {
   // 값이 세 칸 채워져 있다는 뜻이 아니라, 진짜로 토큰이 나오는지를 뜻한다.
   const [playautoLiveStatus, setPlayautoLiveStatus] = useState('idle')
   const [playautoLiveMessage, setPlayautoLiveMessage] = useState('')
+  // 연동 테스트만 통과하고 저장을 안 한 상태. 저장 버튼이 화면 한참 아래에 있어서 놓치기 쉽다.
+  const [playautoTestedNotSaved, setPlayautoTestedNotSaved] = useState(false)
   const [isValidOpenMarket, setIsValidOpenMarket] = useState(false)
   const [isSavingAuth, setIsSavingAuth] = useState(false)
   const [isSavingCollection, setIsSavingCollection] = useState(false)
@@ -626,6 +628,7 @@ export default function Settings({ isExpanded }) {
       // 저장이 성공했다는 건 서버가 PlayAuto 토큰을 실제로 받아냈다는 뜻이다.
       setPlayautoLiveStatus('ok')
       setPlayautoLiveMessage('')
+      setPlayautoTestedNotSaved(false)
     } else if (responseBody.integrationType === 'NAVER_SEARCH') {
       setNaverSearchClientId('')
       setNaverSearchClientSecret('')
@@ -987,6 +990,8 @@ export default function Settings({ isExpanded }) {
         setIsValidPlayauto(true)
         setPlayautoLiveStatus('ok')
         setPlayautoLiveMessage('')
+        // 테스트 통과는 저장이 아니다. 저장 전까지는 서버에 아무것도 안 남는다.
+        setPlayautoTestedNotSaved(true)
       } else setIsValidOpenMarket(true)
 
       showToast('연동 검증이 완료되었습니다.')
@@ -1389,10 +1394,30 @@ export default function Settings({ isExpanded }) {
                   </div>
                 )}
 
+                {playautoTestedNotSaved && (
+                  <div className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-800">
+                    <div>
+                      <p className="font-bold">연동 테스트는 통과했지만 아직 저장되지 않았습니다.</p>
+                      <p className="mt-1">
+                        저장을 눌러야 서버에 반영됩니다. 저장하지 않고 화면을 벗어나면 입력한 값이 사라집니다.
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={handleSaveAuth}
+                      disabled={isSavingAuth}
+                      className="shrink-0 rounded-xl bg-amber-600 px-5 py-2.5 text-sm font-bold text-white transition-colors hover:bg-amber-700 disabled:opacity-50"
+                    >
+                      {isSavingAuth ? '저장 중...' : '지금 저장'}
+                    </button>
+                  </div>
+                )}
+
                 <div className="mb-5 text-xs font-medium text-slate-400">
                   {lastOrderCollectedAt
                     ? `마지막 주문 수집 성공: ${formatSavedAtKst(lastOrderCollectedAt)}`
                     : '주문 수집 성공 기록이 없습니다.'}
+                  {authSavedAt ? ` · 인증 정보 마지막 저장: ${formatSavedAtKst(authSavedAt)}` : ''}
                 </div>
 
                 <div className="grid gap-4 lg:grid-cols-[1.2fr_1fr_1fr_auto]">
