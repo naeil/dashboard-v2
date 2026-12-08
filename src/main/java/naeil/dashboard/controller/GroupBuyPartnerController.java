@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.Map;
 import lombok.RequiredArgsConstructor;
 import naeil.dashboard.service.AuthService;
+import naeil.dashboard.service.GroupBuyOrderSyncService;
 import naeil.dashboard.service.GroupBuyPartnerService;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -18,6 +19,7 @@ public class GroupBuyPartnerController {
     private static final Long DEFAULT_COMPANY_ID = 1L;
 
     private final GroupBuyPartnerService service;
+    private final GroupBuyOrderSyncService syncService;
 
     private String user(HttpServletRequest request) {
         Object name = request.getAttribute(AuthService.AUTHENTICATED_USERNAME_ATTR);
@@ -42,6 +44,19 @@ public class GroupBuyPartnerController {
     @PostMapping("/{id}/token")
     public ResponseEntity<Map<String, Object>> regenerate(@PathVariable Long id) {
         return ResponseEntity.ok(service.regenerateToken(DEFAULT_COMPANY_ID, id));
+    }
+
+    /** 플레이오토 주문에서 이 파트너 판매분을 지금 바로 다시 끌어온다. */
+    @PostMapping("/{id}/sync")
+    public ResponseEntity<Map<String, Object>> sync(@PathVariable Long id,
+                                                    @RequestParam(required = false) Integer days) {
+        return ResponseEntity.ok(syncService.syncPartner(id, days));
+    }
+
+    /** 자동 집계로 들어온 주문 원본. 금액이 왜 이렇게 나왔는지 확인할 때 본다. */
+    @GetMapping("/{id}/orders")
+    public ResponseEntity<List<Map<String, Object>>> orders(@PathVariable Long id) {
+        return ResponseEntity.ok(syncService.listOrders(id));
     }
 
     @GetMapping("/{id}/commissions")

@@ -39,6 +39,7 @@ public class GroupBuyPartnerService {
         return jdbcTemplate.queryForList("""
                 SELECT p.id, p.name, p.channel, p.contact, p.owner_name, p.commission_rate,
                        p.payout_threshold, p.access_token, p.token_enabled, p.memo,
+                       p.match_keyword, p.last_synced_at,
                        COALESCE(c.confirmed, 0) AS confirmed_amount,
                        COALESCE(c.pending, 0)   AS pending_amount,
                        COALESCE(c.sales, 0)     AS sales_amount,
@@ -68,11 +69,13 @@ public class GroupBuyPartnerService {
         if (name == null) throw new CustomException(400, "파트너 이름을 입력해 주세요.");
         Long id = jdbcTemplate.queryForObject("""
                 INSERT INTO group_buy_partner (company_id, name, channel, contact, owner_name,
-                                               commission_rate, payout_threshold, access_token, memo)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id
+                                               commission_rate, payout_threshold, access_token, memo,
+                                               match_keyword)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id
                 """, Long.class, companyId, name, text(body.get("channel")), text(body.get("contact")),
                 text(body.get("ownerName")), rate(body.get("commissionRate"), 15),
-                intOr(body.get("payoutThreshold"), 50000), newToken(), text(body.get("memo")));
+                intOr(body.get("payoutThreshold"), 50000), newToken(), text(body.get("memo")),
+                text(body.get("matchKeyword")));
         return getPartner(companyId, id);
     }
 
@@ -85,14 +88,14 @@ public class GroupBuyPartnerService {
                        commission_rate = COALESCE(?, commission_rate),
                        payout_threshold = COALESCE(?, payout_threshold),
                        token_enabled = COALESCE(?, token_enabled),
-                       memo = ?, updated_at = NOW()
+                       memo = ?, match_keyword = ?, updated_at = NOW()
                  WHERE company_id = ? AND id = ?
                 """, text(body.get("name")), text(body.get("channel")), text(body.get("contact")),
                 text(body.get("ownerName")),
                 body.get("commissionRate") == null ? null : rate(body.get("commissionRate"), 15),
                 body.get("payoutThreshold") == null ? null : intOr(body.get("payoutThreshold"), 50000),
                 body.get("tokenEnabled") == null ? null : Boolean.valueOf(String.valueOf(body.get("tokenEnabled"))),
-                text(body.get("memo")), companyId, id);
+                text(body.get("memo")), text(body.get("matchKeyword")), companyId, id);
         return getPartner(companyId, id);
     }
 

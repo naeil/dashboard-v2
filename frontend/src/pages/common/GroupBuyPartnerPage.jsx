@@ -1,11 +1,14 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import PartnerPortal from './PartnerPortal'
 import {
-  addCommission, createPartner, deleteCommission, getCommissions, getPartners, getPayouts,
-  partnerLink, previewPortal, regenerateToken, setCommissionStatus, setPayoutStatus, updatePartner,
+  addCommission, createPartner, deleteCommission, getCommissions, getPartnerOrders, getPartners,
+  getPayouts, partnerLink, previewPortal, regenerateToken, setCommissionStatus, setPayoutStatus,
+  syncPartner, updatePartner,
 } from '../../api/groupBuyPartnerApi'
 
 const won = (v) => `${Number(v || 0).toLocaleString('ko-KR')}원`
+const stamp = (v) => (v ? String(v).replace('T', ' ').slice(0, 16) : '아직 없음')
+const BUCKETS = { CONFIRMED: '구매확정', PENDING: '확정 대기', CANCELLED: '취소·반품' }
 const CHANNELS = ['인스타그램', '유튜브', '블로그', '카페', '기타']
 const TABS = [['partners', '파트너 · 적립'], ['payouts', '입금 요청']]
 
@@ -112,7 +115,8 @@ export default function GroupBuyPartnerPage() {
 
 function PartnerList({ partners, loading, selectedId, onSelect, onCreated }) {
   const [open, setOpen] = useState(false)
-  const [form, setForm] = useState({ name: '', channel: '인스타그램', contact: '', commissionRate: 15 })
+  const blank = { name: '', channel: '인스타그램', contact: '', commissionRate: 15, matchKeyword: '' }
+  const [form, setForm] = useState(blank)
   const [saving, setSaving] = useState(false)
 
   const submit = async (event) => {
@@ -121,7 +125,7 @@ function PartnerList({ partners, loading, selectedId, onSelect, onCreated }) {
     setSaving(true)
     try {
       await createPartner(form)
-      setForm({ name: '', channel: '인스타그램', contact: '', commissionRate: 15 })
+      setForm(blank)
       setOpen(false)
       await onCreated()
     } finally { setSaving(false) }
@@ -149,6 +153,14 @@ function PartnerList({ partners, loading, selectedId, onSelect, onCreated }) {
             수수료율 (%)
             <input type="number" min="0" max="100" step="0.1" className={`${field} mt-1`} value={form.commissionRate}
                    onChange={(e) => setForm({ ...form, commissionRate: e.target.value })} />
+          </label>
+          <label className="block text-xs font-bold text-slate-500">
+            매칭 키워드 (판매 자동 집계)
+            <input className={`${field} mt-1`} placeholder="예: 쩝쩝박사 먹부림" value={form.matchKeyword}
+                   onChange={(e) => setForm({ ...form, matchKeyword: e.target.value })} />
+            <span className="mt-1 block font-bold text-slate-400">
+              상품명에 들어가는 판매자 이름입니다. 비워 두면 직접 입력만 쓰입니다.
+            </span>
           </label>
           <button type="submit" disabled={saving} className={`${btn} w-full bg-emerald-600 text-white disabled:opacity-50`}>
             {saving ? '등록 중…' : '등록'}
@@ -249,8 +261,130 @@ function PartnerDetail({ partner, commissions, preview, onPreview, onClosePrevie
         </div>
       ) : null}
 
+      <AutoSyncPanel partner={partner} onChanged={onChanged} onMessage={onMessage} />
+
       <CommissionPanel partner={partner} commissions={commissions} onChanged={onChanged} onMessage={onMessage} />
     </section>
+  )
+}
+
+/**
+ * 플레이오토 주문에서 이 파트너 판매분을 끌어오는 설정.
+ * 공구 상품명에 판매자 이름이 들어가 있으므로 그 이름을 키워드로 쓴다.
+ */
+function AutoSyncPanel({ partner, onChanged, onMessage }) {
+  const [keyword, setKeyword] = useState(partner.match_keyword || '')
+  const [busy, setBusy] = useState('')
+  const [orders, setOrders] = useState(null)
+
+  useEffect(() => { setKeyword(partner.match_keyword || ''); setOrders(null) }, [partner.id, partner.match_keyword])
+
+  const save = async () => {
+    setBusy('save')
+    try {
+      await updatePartner(partner.id, { matchKeyword: keyword.trim() })
+      await onChanged()
+      onMessage(keyword.trim() ? '매칭 키워드를 저장했습니다.' : '매칭 키워드를 지웠습니다. 이제 자동 집계는 멈춥니다.')
+    } catch (e) {
+      onMessage(e?.response?.data?.message || '저장하지 못했습니다.')
+    } finally { setBusy('') }
+  }
+
+  const run = async () => {
+    setBusy('sync')
+    try {
+      const result = await syncPartner(partner.id, 90)
+      await onChanged()
+      if (orders !== null) setOrders(await getPartnerOrders(partner.id))
+      onMessage(
+        result.matched > 0
+          ? `${result.from} ~ ${result.to} 주문 ${result.matched}건을 찾아 적립에 반영했습니다.`
+          : `${result.from} ~ ${result.to} 기간에 키워드가 걸린 주문이 없습니다. 상품명과 키워드를 다시 확인해 주세요.`,
+      )
+    } catch (e) {
+      onMessage(e?.response?.data?.message || '집계하지 못했습니다.')
+    } finally { setBusy('') }
+  }
+
+  const toggleOrders = async () => {
+    if (orders !== null) { setOrders(null); return }
+    setBusy('orders')
+    try { setOrders(await getPartnerOrders(partner.id)) }
+    catch { onMessage('주문 원본을 불러오지 못했습니다.') }
+    finally { setBusy('') }
+  }
+
+  const dirty = (partner.match_keyword || '') !== keyword.trim()
+
+  return (
+    <div className={`${card} p-5`}>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h3 className="text-sm font-black text-slate-950">판매 자동 집계</h3>
+        <p className="text-xs font-bold text-slate-400">마지막 집계 {stamp(partner.last_synced_at)}</p>
+      </div>
+      <p className="mt-2 text-xs font-bold text-slate-500">
+        공구 상품명에는 판매자 이름이 들어갑니다. 그 이름을 키워드로 넣어 두면 플레이오토 주문에서
+        이 파트너 판매분만 골라 매일 새벽에 적립에 반영합니다. 띄어쓰기는 무시합니다.
+      </p>
+
+      <div className="mt-3 flex flex-wrap items-end gap-2">
+        <label className="min-w-[240px] flex-1 text-xs font-bold text-slate-500">
+          매칭 키워드
+          <input className={`${field} mt-1`} placeholder="예: 쩝쩝박사 먹부림" value={keyword}
+                 onChange={(e) => setKeyword(e.target.value)} />
+        </label>
+        <button type="button" onClick={save} disabled={!dirty || busy === 'save'}
+                className={`${btn} bg-slate-900 text-white disabled:opacity-40`}>
+          {busy === 'save' ? '저장 중…' : '키워드 저장'}
+        </button>
+        <button type="button" onClick={run} disabled={!partner.match_keyword || busy === 'sync'}
+                className={`${btn} bg-emerald-600 text-white disabled:opacity-40`}>
+          {busy === 'sync' ? '집계 중…' : '지금 집계'}
+        </button>
+        <button type="button" onClick={toggleOrders} disabled={busy === 'orders'}
+                className={`${btn} border border-slate-300 text-slate-600 disabled:opacity-40`}>
+          {orders !== null ? '주문 원본 닫기' : '주문 원본 보기'}
+        </button>
+      </div>
+
+      {!partner.match_keyword ? (
+        <p className="mt-3 rounded-xl bg-amber-50 px-3 py-2 text-xs font-bold text-amber-900">
+          키워드가 없어 자동 집계가 꺼져 있습니다. 아래 판매 실적 입력으로만 적립됩니다.
+        </p>
+      ) : null}
+
+      {orders !== null ? (
+        orders.length === 0 ? (
+          <p className="mt-4 py-6 text-center text-xs font-bold text-slate-400">끌어온 주문이 없습니다.</p>
+        ) : (
+          <div className="mt-4 max-h-80 overflow-auto rounded-xl border border-slate-200">
+            <table className="w-full text-left text-xs font-bold">
+              <thead className="sticky top-0 bg-slate-50 text-slate-500">
+                <tr>
+                  <th className="px-3 py-2">주문일</th>
+                  <th className="px-3 py-2">상품명</th>
+                  <th className="px-3 py-2">상태</th>
+                  <th className="px-3 py-2 text-right">상품금액</th>
+                </tr>
+              </thead>
+              <tbody className="text-slate-700">
+                {orders.map((o) => (
+                  <tr key={o.uniq} className="border-t border-slate-100">
+                    <td className="whitespace-nowrap px-3 py-2 text-slate-500">{stamp(o.ord_time)}</td>
+                    <td className="px-3 py-2">{o.shop_sale_name}</td>
+                    <td className="whitespace-nowrap px-3 py-2">
+                      {o.ord_status}
+                      <span className="ml-1 text-slate-400">({BUCKETS[o.bucket] || o.bucket})</span>
+                    </td>
+                    <td className="whitespace-nowrap px-3 py-2 text-right text-slate-950">{won(o.goods_amt)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )
+      ) : null}
+    </div>
   )
 }
 
@@ -329,7 +463,12 @@ function CommissionPanel({ partner, commissions, onChanged, onMessage }) {
           {commissions.map((c) => (
             <li key={c.id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 px-4 py-3">
               <div>
-                <p className="text-sm font-black text-slate-950">{c.title || '공동구매'}</p>
+                <p className="flex items-center gap-2 text-sm font-black text-slate-950">
+                  {c.title || '공동구매'}
+                  {c.source === 'PLAYAUTO' ? (
+                    <span className="rounded-full bg-sky-100 px-2 py-0.5 text-[11px] font-black text-sky-700">자동 집계</span>
+                  ) : null}
+                </p>
                 <p className="text-xs font-bold text-slate-500">
                   {c.period_start || '-'} ~ {c.period_end || '-'} · {c.order_count}건 ·
                   판매 {won(Number(c.sales_amount) - Number(c.cancel_amount))} → 수수료 {won(c.commission_amount)}
@@ -338,6 +477,10 @@ function CommissionPanel({ partner, commissions, onChanged, onMessage }) {
               <div className="flex items-center gap-2">
                 {c.status === 'PAID' ? (
                   <span className="text-xs font-black text-slate-500">지급 완료</span>
+                ) : c.source === 'PLAYAUTO' ? (
+                  <span className="text-xs font-black text-slate-500">
+                    {c.status === 'CONFIRMED' ? '확정' : '구매확정 대기'}
+                  </span>
                 ) : (
                   <select
                     className="rounded-xl border border-slate-300 px-2 py-1.5 text-xs font-black text-slate-700"
@@ -348,7 +491,7 @@ function CommissionPanel({ partner, commissions, onChanged, onMessage }) {
                     <option value="CONFIRMED">확정</option>
                   </select>
                 )}
-                {!c.payout_id && c.status !== 'PAID' ? (
+                {!c.payout_id && c.status !== 'PAID' && c.source !== 'PLAYAUTO' ? (
                   <button
                     type="button"
                     className={`${btn} border border-rose-300 text-rose-600`}
