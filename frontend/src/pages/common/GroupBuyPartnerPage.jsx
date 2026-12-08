@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import PartnerPortal from './PartnerPortal'
 import {
   addCommission, createPartner, deleteCommission, getCommissions, getPartnerOrders, getPartners,
-  getPayouts, getRateChanges, partnerLink, previewPortal, regenerateToken, setCommissionStatus,
+  getPartnerSummary, getPayouts, getRateChanges, partnerLink, previewPortal, regenerateToken, setCommissionStatus,
   setPayoutStatus, syncPartner, updatePartner,
 } from '../../api/groupBuyPartnerApi'
 
@@ -113,9 +113,7 @@ export default function GroupBuyPartnerPage({ role = 'EMPLOYEE' }) {
               onMessage={setMessage}
             />
           ) : (
-            <div className={`${card} flex items-center justify-center px-6 py-16`}>
-              <p className="text-sm font-bold text-slate-400">왼쪽에서 파트너를 선택해 주세요.</p>
-            </div>
+            <SummaryPanel onPick={setSelectedId} />
           )}
         </div>
       ) : (
@@ -800,5 +798,149 @@ function PayoutList({ payouts, onChanged, onMessage }) {
         </li>
       ))}
     </ul>
+  )
+}
+
+/**
+ * 파트너를 고르기 전 오른쪽 칸. 공구 전체 매출을 한눈에 보여 준다.
+ * 월별 막대는 구매확정과 확정 대기를 쌓아 올린다. 취소·반품은 매출에서 뺀 금액이다.
+ */
+function SummaryPanel({ onPick }) {
+  const [data, setData] = useState(null)
+  const [error, setError] = useState('')
+
+  useEffect(() => {
+    let alive = true
+    getPartnerSummary()
+      .then((d) => { if (alive) setData(d) })
+      .catch((e) => { if (alive) setError(e?.response?.data?.message || '매출 현황을 불러오지 못했습니다.') })
+    return () => { alive = false }
+  }, [])
+
+  if (error) {
+    return (
+      <div className={`${card} px-6 py-10 text-center`}>
+        <p className="text-sm font-bold text-rose-600">{error}</p>
+      </div>
+    )
+  }
+  if (!data) {
+    return (
+      <div className={`${card} px-6 py-16 text-center`}>
+        <p className="text-sm font-bold text-slate-400">매출 현황을 불러오는 중입니다.</p>
+      </div>
+    )
+  }
+
+  const monthly = data.monthly || []
+  const byPartner = (data.byPartner || []).filter((p) => Number(p.sales_amount) > 0)
+  const t = data.totals || {}
+  const totalSales = Number(t.sales_amount || 0)
+
+  if (monthly.length === 0) {
+    return (
+      <div className={`${card} px-6 py-16 text-center`}>
+        <p className="text-sm font-bold text-slate-500">아직 집계된 공구 매출이 없습니다.</p>
+        <p className="mt-2 text-xs font-bold text-slate-400">
+          파트너를 골라 매칭 키워드를 등록하면 플레이오토 주문에서 자동으로 모읍니다.
+        </p>
+      </div>
+    )
+  }
+
+  // 막대 높이는 그 달 전체 매출 기준으로 맞춘다. 0으로 나누지 않도록 최소 1을 둔다.
+  const peak = Math.max(1, ...monthly.map((m) => Number(m.confirmed_amt) + Number(m.pending_amt)))
+  const topShare = byPartner.length && totalSales > 0
+    ? Math.round((Number(byPartner[0].sales_amount) / totalSales) * 100)
+    : 0
+
+  return (
+    <div className="space-y-4">
+      <div className={`${card} px-5 py-4`}>
+        <div className="flex flex-wrap items-end justify-between gap-3">
+          <div>
+            <p className="text-xs font-black text-slate-500">공구 전체 매출</p>
+            <p className="mt-1 text-3xl font-black text-slate-900">{won(totalSales)}</p>
+          </div>
+          <div className="text-right text-xs font-bold text-slate-500">
+            <p>주문 {Number(t.order_count || 0).toLocaleString('ko-KR')}건 · 취소 {Number(t.cancelled_count || 0)}건</p>
+            <p className="mt-1">마지막 주문 {stamp(t.last_order_at)}</p>
+          </div>
+        </div>
+        <div className="mt-3 grid grid-cols-2 gap-3">
+          <div className="rounded-xl bg-emerald-50 px-4 py-3">
+            <p className="text-[11px] font-black text-emerald-700">구매확정</p>
+            <p className="mt-0.5 text-lg font-black text-emerald-800">{won(t.confirmed_amount)}</p>
+          </div>
+          <div className="rounded-xl bg-amber-50 px-4 py-3">
+            <p className="text-[11px] font-black text-amber-700">확정 대기</p>
+            <p className="mt-0.5 text-lg font-black text-amber-800">{won(t.pending_amount)}</p>
+          </div>
+        </div>
+      </div>
+
+      <div className={`${card} px-5 py-4`}>
+        <div className="flex items-center justify-between">
+          <h3 className="text-sm font-black text-slate-800">월별 매출</h3>
+          <p className="text-[11px] font-bold text-slate-400">초록 구매확정 · 노랑 확정 대기</p>
+        </div>
+        <div className="mt-4 flex items-end gap-3">
+          {monthly.map((m) => {
+            const conf = Number(m.confirmed_amt)
+            const pend = Number(m.pending_amt)
+            const sum = conf + pend
+            return (
+              <div key={m.ym} className="flex min-w-0 flex-1 flex-col items-center gap-1.5">
+                <p className="text-[11px] font-black text-slate-700">{won(sum)}</p>
+                <div className="flex h-32 w-full max-w-[72px] flex-col justify-end overflow-hidden rounded-lg bg-slate-100">
+                  {pend > 0 && <div style={{ height: `${(pend / peak) * 100}%` }} className="w-full bg-amber-400" />}
+                  {conf > 0 && <div style={{ height: `${(conf / peak) * 100}%` }} className="w-full bg-emerald-500" />}
+                </div>
+                <p className="text-[11px] font-black text-slate-500">{m.ym.slice(5)}월</p>
+                <p className="text-[10px] font-bold text-slate-400">{m.order_count}건</p>
+              </div>
+            )
+          })}
+        </div>
+      </div>
+
+      <div className={`${card} px-5 py-4`}>
+        <div className="flex items-center justify-between">
+          <h3 className="text-sm font-black text-slate-800">파트너별 비중</h3>
+          <p className="text-[11px] font-bold text-slate-400">이름을 누르면 상세로 갑니다</p>
+        </div>
+        <div className="mt-3 space-y-2.5">
+          {byPartner.map((p) => {
+            const share = totalSales > 0 ? (Number(p.sales_amount) / totalSales) * 100 : 0
+            return (
+              <button
+                key={p.id}
+                type="button"
+                onClick={() => onPick(p.id)}
+                className="block w-full rounded-xl px-2 py-1.5 text-left transition-colors hover:bg-slate-50"
+              >
+                <div className="flex items-baseline justify-between gap-3">
+                  <span className="truncate text-xs font-black text-slate-800">{p.name}</span>
+                  <span className="shrink-0 text-xs font-black text-slate-600">
+                    {won(p.sales_amount)} <span className="text-slate-400">· {Math.round(share)}%</span>
+                  </span>
+                </div>
+                <div className="mt-1.5 h-2 w-full overflow-hidden rounded-full bg-slate-100">
+                  <div style={{ width: `${Math.max(share, 1.5)}%` }} className="h-full rounded-full bg-slate-800" />
+                </div>
+                <p className="mt-1 text-[10px] font-bold text-slate-400">
+                  주문 {p.order_count}건 · 수수료 {Number(p.commission_rate)}% · 마지막 주문 {day(p.last_order_at)}
+                </p>
+              </button>
+            )
+          })}
+        </div>
+        {byPartner.length > 0 && (
+          <p className="mt-3 rounded-xl bg-slate-50 px-3 py-2 text-[11px] font-bold text-slate-600">
+            {byPartner[0].name}이(가) 전체의 {topShare}%를 차지합니다.
+          </p>
+        )}
+      </div>
+    </div>
   )
 }

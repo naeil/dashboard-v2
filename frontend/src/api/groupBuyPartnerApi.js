@@ -40,3 +40,6 @@ export const requestPayout = (token) =>
 
 /** 파트너에게 전달할 전체 주소 */
 export const partnerLink = (token) => `${window.location.origin}/?partner=${encodeURIComponent(token)}`
+
+export const getPartnerSummary = () =>
+  api.get('/group-buy-partners/summary').then((r) => r.data)
