@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import PartnerPortalView from './PartnerPortalView'
+import PartnerPortal from './PartnerPortal'
 import {
   addCommission, createPartner, deleteCommission, getCommissions, getPartners, getPayouts,
   partnerLink, previewPortal, regenerateToken, setCommissionStatus, setPayoutStatus, updatePartner,
@@ -245,7 +245,7 @@ function PartnerDetail({ partner, commissions, preview, onPreview, onClosePrevie
           <p className="border-b border-slate-200 bg-slate-50 px-5 py-3 text-xs font-black text-slate-600">
             파트너에게 보이는 화면 — 미리보기 (요청 버튼은 동작하지 않습니다)
           </p>
-          <PartnerPortalView data={preview} readOnly />
+          <PartnerPortal data={preview} />
         </div>
       ) : null}
 

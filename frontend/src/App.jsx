@@ -75,7 +75,7 @@ import AgentControlRoomPage from './pages/common/AgentControlRoomPage'
 import ContactLogPage from './pages/common/ContactLogPage'
 import GroupBuyPage from './pages/common/GroupBuyPage'
 import GroupBuyPartnerPage from './pages/common/GroupBuyPartnerPage'
-import PartnerPortalPage from './pages/PartnerPortalPage'
+import PartnerPortal from './pages/common/PartnerPortal'
 import PlayAutoProductEditPage from './pages/executive/PlayAutoProductEditPage'
 import WeeklyBizReportPage from './pages/common/WeeklyBizReportPage'
 import TeamManagePage from './pages/common/TeamManagePage'
@@ -426,7 +426,7 @@ export default function App() {
 
   // 외부용 파트너 전용 페이지 — 로그인 없이 ?partner=<토큰> 주소로 열린다.
   const partnerToken = new URLSearchParams(window.location.search).get('partner')
-  if (partnerToken) return <PartnerPortalPage token={partnerToken} />
+  if (partnerToken) return <PartnerPortal token={partnerToken} />
 
   if (authLoading) {
     return (
