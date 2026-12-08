@@ -162,6 +162,11 @@ public class GroupBuyOrderSyncService {
 
             long payAmt = num(node, "pay_amt");
             long shipCost = num(node, "ship_cost");
+            long goodsAmt = Math.max(0, payAmt - shipCost);
+
+            // 0원 주문은 샘플 발송이다. (예: "올리브숲 단백깡 샘플")
+            // 매출도 적립도 0인데 주문 건수만 늘려서 집계를 헷갈리게 하므로 빼 둔다.
+            if (goodsAmt <= 0) continue;
 
             Map<String, Object> row = new LinkedHashMap<>();
             row.put("uniq", uniq);
@@ -171,7 +176,7 @@ public class GroupBuyOrderSyncService {
             row.put("ordTime", parseStamp(text(node, "ord_time")));
             row.put("payAmt", payAmt);
             row.put("shipCost", shipCost);
-            row.put("goodsAmt", Math.max(0, payAmt - shipCost));
+            row.put("goodsAmt", goodsAmt);
             row.put("bucket", bucket);
             hits.add(row);
         }
@@ -196,6 +201,9 @@ public class GroupBuyOrderSyncService {
                     row.get("status"), row.get("ordTime"), row.get("payAmt"), row.get("shipCost"),
                     row.get("goodsAmt"), row.get("bucket"));
         }
+
+        // 예전에 저장돼 있던 0원 샘플 주문을 치운다. 새로 받는 건은 위에서 이미 걸러진다.
+        jdbcTemplate.update("DELETE FROM group_buy_order WHERE partner_id = ? AND goods_amt <= 0", partnerId);
 
         rebuildCommissions(partnerId);
         jdbcTemplate.update("UPDATE group_buy_partner SET last_synced_at = NOW() WHERE id = ?", partnerId);
