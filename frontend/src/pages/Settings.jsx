@@ -434,6 +434,10 @@ export default function Settings({ isExpanded }) {
   const [isSavingAi, setIsSavingAi] = useState(false)
 
   const [isValidPlayauto, setIsValidPlayauto] = useState(false)
+  // 저장된 값으로 지금 실제 PlayAuto 인증이 되는지 확인한 결과.
+  // 값이 세 칸 채워져 있다는 뜻이 아니라, 진짜로 토큰이 나오는지를 뜻한다.
+  const [playautoLiveStatus, setPlayautoLiveStatus] = useState('idle')
+  const [playautoLiveMessage, setPlayautoLiveMessage] = useState('')
   const [isValidOpenMarket, setIsValidOpenMarket] = useState(false)
   const [isSavingAuth, setIsSavingAuth] = useState(false)
   const [isSavingCollection, setIsSavingCollection] = useState(false)
@@ -489,6 +493,13 @@ export default function Settings({ isExpanded }) {
         setAuthSavedAt(toKstDate(playauto.authUpdatedAt))
         setCollectionSavedAt(toKstDate(playauto.collectionUpdatedAt))
         setLastOrderCollectedAt(toKstDate(playauto.lastOrderCollectedAt))
+        // 세 칸이 채워져 있다고 연동이 되는 건 아니다. 저장된 값으로 실제 인증을 한 번 걸어본다.
+        if (playauto.hasApiKey && playauto.hasEmail && playauto.hasPassword) {
+          checkPlayautoLive()
+        } else {
+          setPlayautoLiveStatus('idle')
+          setPlayautoLiveMessage('')
+        }
       }
 
       if (market) {
@@ -612,6 +623,9 @@ export default function Settings({ isExpanded }) {
       setPlayautoPassword('')
       setPlayautoSavedSecrets(secretState)
       setIsValidPlayauto(Boolean(secretState.hasApiKey && secretState.hasEmail && secretState.hasPassword))
+      // 저장이 성공했다는 건 서버가 PlayAuto 토큰을 실제로 받아냈다는 뜻이다.
+      setPlayautoLiveStatus('ok')
+      setPlayautoLiveMessage('')
     } else if (responseBody.integrationType === 'NAVER_SEARCH') {
       setNaverSearchClientId('')
       setNaverSearchClientSecret('')
@@ -903,6 +917,31 @@ export default function Settings({ isExpanded }) {
     setLastOrderCollectedAt(toKstDate(responseBody.lastOrderCollectedAt))
   }
 
+  // 저장돼 있는 PlayAuto 인증 정보로 지금 실제 토큰이 나오는지 서버에 물어본다.
+  // 입력칸은 건드리지 않는다. 화면을 열 때와 새로고침 버튼을 눌렀을 때만 돈다.
+  const checkPlayautoLive = async () => {
+    setPlayautoLiveStatus('checking')
+    setPlayautoLiveMessage('')
+    try {
+      const response = await authorizedFetch(`${SETTINGS_API_BASE}/validate`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ integrationType: 'PLAYAUTO' }),
+      })
+      const body = await response.json().catch(() => ({}))
+      if (response.ok) {
+        setPlayautoLiveStatus('ok')
+        setPlayautoLiveMessage('')
+      } else {
+        setPlayautoLiveStatus('fail')
+        setPlayautoLiveMessage(body.message || '저장된 인증 정보로 PlayAuto 연결에 실패했습니다.')
+      }
+    } catch (error) {
+      setPlayautoLiveStatus('fail')
+      setPlayautoLiveMessage(error.message || '서버 연결 중 오류가 발생했습니다.')
+    }
+  }
+
   const handleValidate = async (integrationType, apiKey) => {
     if (integrationType !== 'PLAYAUTO' && !integrationType) {
       showToast('마켓을 먼저 선택해주세요.', 'error')
@@ -934,12 +973,21 @@ export default function Settings({ isExpanded }) {
 
       if (!response.ok) {
         const errorBody = await response.json().catch(() => ({}))
-        showToast(errorBody.message || '연동 검증에 실패했습니다.', 'error')
+        const failMessage = errorBody.message || '연동 검증에 실패했습니다.'
+        if (integrationType === 'PLAYAUTO') {
+          setIsValidPlayauto(false)
+          setPlayautoLiveStatus('fail')
+          setPlayautoLiveMessage(failMessage)
+        }
+        showToast(failMessage, 'error')
         return
       }
 
-      if (integrationType === 'PLAYAUTO') setIsValidPlayauto(true)
-      else setIsValidOpenMarket(true)
+      if (integrationType === 'PLAYAUTO') {
+        setIsValidPlayauto(true)
+        setPlayautoLiveStatus('ok')
+        setPlayautoLiveMessage('')
+      } else setIsValidOpenMarket(true)
 
       showToast('연동 검증이 완료되었습니다.')
     } catch (error) {
@@ -1301,13 +1349,50 @@ export default function Settings({ isExpanded }) {
                       API Key, 이메일, 비밀번호를 입력한 뒤 연동 테스트를 진행해주세요.
                     </p>
                   </div>
-                  <span
-                    className={`rounded-full px-4 py-2 text-xs font-bold ${
-                      isValidPlayauto ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-200 text-slate-600'
-                    }`}
-                  >
-                    {isValidPlayauto ? '검증 완료' : '미검증'}
-                  </span>
+                  <div className="flex items-center gap-2">
+                    <span
+                      className={`rounded-full px-4 py-2 text-xs font-bold ${
+                        playautoLiveStatus === 'ok'
+                          ? 'bg-emerald-100 text-emerald-700'
+                          : playautoLiveStatus === 'fail'
+                            ? 'bg-rose-100 text-rose-700'
+                            : 'bg-slate-200 text-slate-600'
+                      }`}
+                    >
+                      {playautoLiveStatus === 'ok'
+                        ? '연동 정상'
+                        : playautoLiveStatus === 'fail'
+                          ? '연동 끊김'
+                          : playautoLiveStatus === 'checking'
+                            ? '확인 중...'
+                            : '미설정'}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={checkPlayautoLive}
+                      disabled={playautoLiveStatus === 'checking'}
+                      className="rounded-full border border-slate-300 px-3 py-2 text-xs font-semibold text-slate-600 transition-colors hover:bg-slate-100 disabled:opacity-50"
+                    >
+                      다시 확인
+                    </button>
+                  </div>
+                </div>
+
+                {playautoLiveStatus === 'fail' && (
+                  <div className="mb-5 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">
+                    <p className="font-bold">저장된 인증 정보로 PlayAuto에 연결되지 않습니다.</p>
+                    <p className="mt-1">{playautoLiveMessage}</p>
+                    <p className="mt-1 text-rose-600">
+                      아래에 API Key · 이메일 · 비밀번호를 다시 입력하고 연동 테스트를 통과시킨 뒤 저장해주세요.
+                      이 상태에서는 주문·재고 자동 수집과 공구 파트너 집계가 모두 멈춥니다.
+                    </p>
+                  </div>
+                )}
+
+                <div className="mb-5 text-xs font-medium text-slate-400">
+                  {lastOrderCollectedAt
+                    ? `마지막 주문 수집 성공: ${formatSavedAtKst(lastOrderCollectedAt)}`
+                    : '주문 수집 성공 기록이 없습니다.'}
                 </div>
 
                 <div className="grid gap-4 lg:grid-cols-[1.2fr_1fr_1fr_auto]">
