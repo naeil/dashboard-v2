@@ -39,6 +39,9 @@ public class AuthInterceptor implements HandlerInterceptor {
                 || "/api/public/notices".equals(path)
                 || "/api/public/login-banner".equals(path)
                 || path.startsWith("/api/public/partner/")
+                || ("/api/settings/integrations/login-branding".equals(path) && "GET".equalsIgnoreCase(request.getMethod()))
+                || path.startsWith("/api/integrations/offline-sheet/import")
+                || path.startsWith("/api/agent/ingest/")
                 || path.startsWith("/api/executive/diag/")) {
             return true;
         }
