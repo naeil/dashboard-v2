@@ -35,8 +35,11 @@ public class ThreePlDispatchMailer {
     @Value("${app.mail.from:noreply@naeil.com}")
     private String mailFrom;
 
-    /** 기본은 사내 주소. 3PL 주소로 바꾸는 것은 대표 승인 후 환경변수로만. */
-    @Value("${app.threepl.mail-to:highfree@highfree.co.kr}")
+    /**
+     * 12/16 대표 승인: 3PL 에 직접 보낸다. 사람이 전달하는 단계를 없앤다.
+     * 되돌릴 때는 환경변수 app.threepl.mail-to 를 사내 주소로 바꾸면 코드 수정 없이 돌아간다.
+     */
+    @Value("${app.threepl.mail-to:J85980059@nate.com}")
     private String mailTo;
 
     /**
@@ -44,8 +47,11 @@ public class ThreePlDispatchMailer {
      * 해외 영업 메일이 아니라 국내 출고 실무 메일이라 그렇다.
      * (11/24·12/11 의 "모든 메일에 네 개 주소 참조"는 대외 발송 메일 기준이며, 여기서는 대표가 따로 지시했다.)
      * 받는 사람과 겹치는 주소는 아래에서 뺀다.
+     *
+     * 12/16 수신처를 3PL 로 바꾸면서 highfree 를 참조에 넣었다. 사외로 나가는 메일이 되었으므로
+     * 무엇이 나갔는지 대표가 받은메일함에서 바로 볼 수 있어야 한다.
      */
-    @Value("${app.threepl.mail-cc:shl@highfree.co.kr,eyh@highfree.co.kr}")
+    @Value("${app.threepl.mail-cc:highfree@highfree.co.kr,shl@highfree.co.kr,eyh@highfree.co.kr}")
     private String mailCc;
 
     /**
@@ -76,7 +82,6 @@ public class ThreePlDispatchMailer {
         }
 
         LocalDate date = toLocalDate(row.get("dispatch_date"));
-        int total = num(row.get("total_cnt"));
         int danbaek = num(row.get("danbaek_cnt"));
         int cold = num(row.get("cold_cnt"));
         int room = num(row.get("room_cnt"));
@@ -99,9 +104,10 @@ public class ThreePlDispatchMailer {
         if (check > 0) {
             b.append("- 확인필요: ").append(check).append("건 (첨부 '확인필요' 시트, 창고 미지정 품목)\n");
         }
-        b.append("- 수집 주문: ").append(total).append("건");
-        b.append(" (N배송 ").append(num(row.get("excluded_naver")));
-        b.append("건, 올리브영 ").append(num(row.get("excluded_oliveyoung"))).append("건 제외)\n\n");
+        // 12/16 수신처를 3PL 로 바꾸면서 수집 주문수와 채널별 제외 건수를 뺐다.
+        // 거래처가 알아야 할 정보가 아니고, 우리 채널 구성이 그대로 드러난다.
+        // 같은 수치는 대시보드 3PL 화면에서 우리끼리 본다.
+        b.append("\n");
         // 12/16 대표 지시: 본문에 상품별 건수를 적는다.
         String products = productLines(row.get("top_products"));
         if (!products.isEmpty()) {
