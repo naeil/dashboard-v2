@@ -1,4 +1,4 @@
-package naeil.dashboard.service;
+﻿package naeil.dashboard.service;
 
 import java.time.LocalDate;
 import lombok.RequiredArgsConstructor;
@@ -10,7 +10,7 @@ import org.springframework.stereotype.Service;
 /**
  * 3PL 출고 파일 자동 생성.
  *
- * 매일 08:50(KST)에 당일 주문으로 출고 파일을 만들어 둔다.
+ * 매일 13:32(KST), 당일 출고 마감 13:30 직후에 당일 주문으로 출고 파일을 만들어 둔다.
  * 파일을 만들기만 하고 보내지는 않는다 — 메일 발송은 Phase 2 이고, 그때까지는 사람이 받아서 보낸다.
  */
 @Slf4j
@@ -21,7 +21,9 @@ public class ThreePlDispatchScheduler {
     private final IntegrationSettingService integrationSettingService;
     private final ThreePlDispatchService threePlDispatchService;
 
-    @Scheduled(cron = "0 50 8 * * *", zone = "Asia/Seoul")
+    // 12/16 대표 지시: 당일 출고 마감이 13:30 이다. 08:50 에 만들면 오전~마감 사이 주문이 통째로 빠진다.
+    // 마감 직후에 만들어야 그날 나갈 주문이 모두 담긴다.
+    @Scheduled(cron = "0 32 13 * * *", zone = "Asia/Seoul")
     public void runDailyDispatch() {
         LocalDate today = LocalDate.now();
         log.info("[3PL Scheduler] 출고 파일 자동 생성 시작: {}", today);

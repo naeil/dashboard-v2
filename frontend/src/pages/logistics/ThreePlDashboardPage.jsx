@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+﻿import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
   Chart as ChartJS, CategoryScale, LinearScale, BarElement, Tooltip, Legend,
 } from 'chart.js'
@@ -293,7 +293,7 @@ export default function ThreePlDashboardPage() {
 
       {data && !data.generated ? (
         <div className="mb-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-2.5 text-[13px] text-amber-700">
-          아직 오늘 출고 파일을 만들지 않았습니다. 매일 오전 8시 50분에 자동으로 만들고, 지금 바로 만들려면 "지금 만들기"를 누르세요.
+          아직 오늘 출고 파일을 만들지 않았습니다. 출고 마감 13:30 직후인 오후 1시 32분에 자동으로 만들고, 지금 바로 만들려면 "지금 만들기"를 누르세요.
         </div>
       ) : null}
 
@@ -317,7 +317,7 @@ export default function ThreePlDashboardPage() {
       <Card className="mb-3 p-4">
         <div className="mb-3 flex items-center justify-between">
           <h2 className="text-sm font-bold">처리 현황</h2>
-          <span className="text-[11.5px] text-slate-400">매일 08:50 자동 실행</span>
+          <span className="text-[11.5px] text-slate-400">매일 13:32 자동 실행 (마감 13:30 직후)</span>
         </div>
         <div className="flex flex-wrap items-stretch">
           <PipelineStep icon="📥" iconBg="#eef1fe" title="① 수집" detail={`${comma(data?.collected)}건`} state={pipeline.collect} />
