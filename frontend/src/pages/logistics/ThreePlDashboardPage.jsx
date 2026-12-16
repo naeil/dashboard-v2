@@ -324,12 +324,12 @@ export default function ThreePlDashboardPage() {
           <div className="hidden place-items-center px-1 text-lg text-slate-300 sm:grid">›</div>
           <PipelineStep icon="🗂️" iconBg="#f3effe" title="② 분류" detail="3개 창고" state={pipeline.classify} />
           <div className="hidden place-items-center px-1 text-lg text-slate-300 sm:grid">›</div>
-          <PipelineStep icon="✉️" iconBg="#e9f9f1" title="③ 발송" detail="사람이 보냄" state={pipeline.send} />
+          <PipelineStep icon="✉️" iconBg="#e9f9f1" title="③ 발송" detail={data?.emailSentAt ? '메일 보냄' : '생성 후 바로 발송'} state={pipeline.send} />
           <div className="hidden place-items-center px-1 text-lg text-slate-300 sm:grid">›</div>
           <PipelineStep icon="🚚" iconBg="#fef3e8" title="④ 송장" detail="사람이 입력" state={pipeline.invoice} />
         </div>
         <p className="mt-2 border-t border-slate-100 pt-2 text-[11.5px] text-slate-400">
-          지금은 ①②까지 자동입니다. 메일 발송(③)과 송장 입력(④)은 아직 사람이 합니다.
+          지금은 ①②③까지 자동입니다. 송장 입력(④)만 아직 사람이 합니다. 메일은 사내 주소로 가고, 3PL 전달은 담당자가 합니다.
         </p>
       </Card>
 
