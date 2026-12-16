@@ -114,4 +114,51 @@ public class ThreePlController {
     private String encodeFileName(String name) {
         return java.net.URLEncoder.encode(name, java.nio.charset.StandardCharsets.UTF_8).replace("+", "%20");
     }
+
+    // ===== 발주처 명단 =====
+
+    @GetMapping("/partners")
+    public ResponseEntity<List<Map<String, Object>>> partners(
+            @RequestParam(defaultValue = "1") Long companyId, HttpServletRequest request) {
+        requireManagerOrExecutive(request);
+        return ResponseEntity.ok(threePlDispatchService.listPartners(companyId, false));
+    }
+
+    @PostMapping("/partners")
+    public ResponseEntity<Map<String, Object>> savePartner(
+            @RequestParam(defaultValue = "1") Long companyId,
+            @RequestBody Map<String, Object> body,
+            HttpServletRequest request) {
+        requireManagerOrExecutive(request);
+        String brand = body == null ? null : str(body.get("brand"));
+        String email = body == null ? null : str(body.get("email"));
+        String note = body == null ? null : str(body.get("note"));
+        return ResponseEntity.ok(threePlDispatchService.savePartner(companyId, brand, email, note));
+    }
+
+    @DeleteMapping("/partners/{id}")
+    public ResponseEntity<Map<String, Object>> deletePartner(
+            @PathVariable Long id,
+            @RequestParam(defaultValue = "1") Long companyId,
+            HttpServletRequest request) {
+        requireManagerOrExecutive(request);
+        threePlDispatchService.deletePartner(companyId, id);
+        return ResponseEntity.ok(Map.of("success", true));
+    }
+
+    @PostMapping("/partners/{id}/active")
+    public ResponseEntity<Map<String, Object>> setPartnerActive(
+            @PathVariable Long id,
+            @RequestParam(defaultValue = "1") Long companyId,
+            @RequestBody Map<String, Object> body,
+            HttpServletRequest request) {
+        requireManagerOrExecutive(request);
+        boolean active = !Boolean.FALSE.equals(body == null ? null : body.get("active"));
+        threePlDispatchService.setPartnerActive(companyId, id, active);
+        return ResponseEntity.ok(Map.of("success", true, "active", active));
+    }
+
+    private String str(Object v) {
+        return v == null ? null : String.valueOf(v);
+    }
 }

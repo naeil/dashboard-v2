@@ -30,3 +30,17 @@ export const downloadThreePlFile = async (id, fileName) => {
 }
 
 export const threePlDownloadUrl = (id) => buildApiUrl(`/executive/3pl/download/${id}`)
+
+// ===== 발주처 명단 (12/16) =====
+
+export const getPoPartners = () =>
+  api.get('/executive/3pl/partners').then((r) => r.data)
+
+export const savePoPartner = (brand, email, note) =>
+  api.post('/executive/3pl/partners', { brand, email, note }).then((r) => r.data)
+
+export const deletePoPartner = (id) =>
+  api.delete(`/executive/3pl/partners/${id}`).then((r) => r.data)
+
+export const setPoPartnerActive = (id, active) =>
+  api.post(`/executive/3pl/partners/${id}/active`, { active }).then((r) => r.data)

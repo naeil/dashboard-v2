@@ -125,6 +125,7 @@ export const defaultMenuSections = [
       { id: 'product-movement', icon: 'inventory', label: '제품 출입고', roles: ['EXECUTIVE', 'MANAGER', 'EMPLOYEE'] },
       { id: 'inventory-flow', icon: 'sync_alt', label: '입출고 관리', roles: ['EXECUTIVE', 'MANAGER', 'EMPLOYEE'] },
       { id: '3pl-dispatch', icon: 'local_shipping', label: '3PL 출고 자동화', roles: ['EXECUTIVE', 'MANAGER'] },
+      { id: 'po-partners', icon: 'contact_mail', label: '발주처 명단', roles: ['EXECUTIVE', 'MANAGER'] },
       { id: 'inventory-forecast', icon: 'query_stats', label: '재고 예측', roles: ['EXECUTIVE', 'MANAGER', 'EMPLOYEE'] },
       { id: 'partners', icon: 'groups', label: '거래처 관리', roles: ['EXECUTIVE', 'MANAGER'] },
       { id: 'partner-payment', icon: 'account_balance', label: '입출금 관리', roles: ['EXECUTIVE', 'MANAGER'] },
