@@ -3,6 +3,8 @@ package naeil.dashboard.controller;
 import jakarta.servlet.http.HttpServletRequest;
 import java.time.LocalDate;
 import java.time.ZoneId;
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import lombok.RequiredArgsConstructor;
@@ -13,6 +15,7 @@ import naeil.dashboard.service.AgentActivityService;
 import naeil.dashboard.service.AgentWorkService;
 import naeil.dashboard.service.AgentMonitorService;
 import naeil.dashboard.service.AuthService;
+import naeil.dashboard.service.ThreePlInvoiceRegistrar;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
@@ -35,6 +38,7 @@ public class AgentActivityController {
     private final AgentWorkService agentWorkService;
     private final AuthService authService;
     private final AgentMonitorService agentMonitorService;
+    private final ThreePlInvoiceRegistrar threePlInvoiceRegistrar;
 
     // ===== 에이전트 =====
 
@@ -53,6 +57,34 @@ public class AgentActivityController {
             @RequestBody Map<String, Object> body) {
         agentActivityService.requireAgentKey(key);
         return ResponseEntity.ok(agentActivityService.agentUpdate(COMPANY, id, body));
+    }
+
+    /**
+     * 3PL 이 회신한 송장번호를 플레이오토에 등록한다. 회사 PC 에이전트가 호출한다.
+     *
+     * 플레이오토 키는 서버에만 둔다. 에이전트는 묶음번호와 송장번호만 올린다.
+     * body: { "rows": [ { "bundle_no": "...", "invoice_no": "...", "carr_no": "4" } ], "overwrite": false }
+     */
+    @PostMapping("/ingest/3pl-invoices")
+    public ResponseEntity<Map<String, Object>> registerThreePlInvoices(
+            @RequestHeader(value = KEY_HEADER, required = false) String key,
+            @RequestBody Map<String, Object> body) {
+        agentActivityService.requireAgentKey(key);
+
+        Object raw = body.get("rows");
+        if (!(raw instanceof List<?> list) || list.isEmpty()) {
+            throw new CustomException(400, "등록할 송장이 없습니다.");
+        }
+        List<Map<String, String>> rows = new ArrayList<>();
+        for (Object item : list) {
+            if (!(item instanceof Map<?, ?> m)) continue;
+            Map<String, String> one = new HashMap<>();
+            m.forEach((k, v) -> one.put(String.valueOf(k), v == null ? "" : String.valueOf(v)));
+            rows.add(one);
+        }
+
+        boolean overwrite = Boolean.TRUE.equals(body.get("overwrite"));
+        return ResponseEntity.ok(threePlInvoiceRegistrar.register(COMPANY, rows, overwrite));
     }
 
     @PostMapping("/ingest/heartbeat")
