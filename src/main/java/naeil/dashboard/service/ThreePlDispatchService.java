@@ -306,7 +306,7 @@ public class ThreePlDispatchService {
             out.put("excludedOliveyoung", 0);
             out.put("checkNeed", 0);
             out.put("zones", Map.of(ZONE_DANBAEK, 0, ZONE_COLD, 0, ZONE_ROOM, 0));
-            out.put("pipeline", pipeline(false));
+            out.put("pipeline", pipeline(false, false));
             out.put("topProducts", List.of());
             out.put("trend7d", List.of());
             out.put("checkRows", List.of());
@@ -329,7 +329,7 @@ public class ThreePlDispatchService {
         out.put("excludedOliveyoung", intOf(row.get("excluded_oliveyoung")));
         out.put("checkNeed", intOf(row.get("check_cnt")));
         out.put("zones", new LinkedHashMap<>(Map.of(ZONE_DANBAEK, danbaek, ZONE_COLD, cold, ZONE_ROOM, room)));
-        out.put("pipeline", pipeline(true));
+        out.put("pipeline", pipeline(true, row.get("email_sent_at") != null));
         out.put("emailSentAt", row.get("email_sent_at"));
         out.put("topProducts", fromJsonList(row.get("top_products")));
         out.put("checkRows", fromJsonList(row.get("check_rows")));
@@ -341,11 +341,11 @@ public class ThreePlDispatchService {
      * 처리 현황. 수집·분류는 Phase 1 에서 실제로 돈다.
      * 발송(Phase 2)·송장(Phase 3)은 아직 만들지 않았으므로 '준비중'으로 둔다 — 안 한 일을 했다고 표시하지 않는다.
      */
-    private Map<String, Object> pipeline(boolean generated) {
+    private Map<String, Object> pipeline(boolean generated, boolean sent) {
         Map<String, Object> p = new LinkedHashMap<>();
         p.put("collect", generated ? "DONE" : "WAITING");
         p.put("classify", generated ? "DONE" : "WAITING");
-        p.put("send", "PHASE2");
+        p.put("send", sent ? "DONE" : "WAITING");
         p.put("invoice", "PHASE3");
         return p;
     }
