@@ -148,7 +148,14 @@ public class ThreePlDispatchService {
             String shopName = firstText(node, "shop_name", "shop_cd", "pa_shop_cd");
             if (shopName != null && !shopName.isBlank()) shopNames.add(shopName);
 
-            if (containsAny(shopName, EXCLUDE_NAVER)) {
+            // 12/16: 플레이오토에 도착보장 전용 필드가 따로 있다. 쇼핑몰 이름 글자 맞추기보다 이쪽이 확실하다.
+            // delivery_attribute_type = guarantee(도착보장), ship_ser_name = 당일발송/당일택배/도착보장/스타배송/오늘출발
+            String attrType = firstText(node, "delivery_attribute_type");
+            String shipSer = firstText(node, "ship_ser_name");
+            boolean naverFast = "guarantee".equalsIgnoreCase(nvl(attrType))
+                    || containsAny(shipSer, EXCLUDE_NAVER)
+                    || containsAny(shopName, EXCLUDE_NAVER);
+            if (naverFast) {
                 excludedNaver++;
                 continue;
             }
@@ -230,25 +237,28 @@ public class ThreePlDispatchService {
                 : (ordTime.length() >= 10 ? ordTime.substring(0, 10) : ordTime);
 
         List<String> row = new ArrayList<>(HEADERS.size());
-        row.add(nvl(firstText(node, "bundle_no", "bundle_code", "multi_bundle_no", "uniq")));
+        // 12/16: 플레이오토 개발자센터 문서에서 실제 필드명을 확인했다. 추측해 둔 이름들을 실제 이름으로 바꾼다.
+        // 3PL 이 실제로 쓰는 파일을 보면 '보내는분'은 주문자이고, '주소'는 받는분 주소와 같은 값이다.
+        String address = nvl(joinAddress(node));
+        row.add(nvl(firstText(node, "bundle_no", "uniq")));                  // 묶음번호
         row.add(orderDate);
-        row.add(nvl(firstText(node, "send_name", "sender_name")));          // 보내는분 성명
-        row.add(nvl(firstText(node, "send_htel", "send_tel", "sender_tel")));// 보내는분 전화
-        row.add(nvl(firstText(node, "send_addr", "sender_addr")));           // 보내는분 주소
-        row.add(nvl(firstText(node, "recv_name", "to_name")));
-        row.add(nvl(firstText(node, "recv_htel", "recv_tel", "to_htel")));
-        row.add(nvl(firstText(node, "order_htel", "order_tel")));
-        row.add(nvl(joinAddress(node)));
+        row.add(nvl(firstText(node, "order_name", "to_name")));              // 보내는분 성명 = 주문자
+        row.add(nvl(firstText(node, "order_htel", "order_tel")));            // 보내는분 전화 = 주문자 연락처
+        row.add(address);                                                     // 주소 (받는분 주소와 같다)
+        row.add(nvl(firstText(node, "to_name")));                            // 받는분 성명
+        row.add(nvl(firstText(node, "to_htel", "to_tel")));                  // 받는분 전화
+        row.add(nvl(firstText(node, "order_htel", "order_tel")));            // 주문자 전화
+        row.add(address);                                                     // 받는분 주소
         row.add(nvl(itemName));
         row.add(String.valueOf(parseQty(node)));
-        row.add(nvl(firstText(node, "ship_msg", "order_msg", "shop_msg", "delivery_msg")));
-        row.add(nvl(firstText(node, "to_zipcd", "recv_zipcd", "zipcd", "zipcode", "post_no")));
+        row.add(nvl(firstText(node, "ship_msg")));                           // 배송메세지
+        row.add(nvl(firstText(node, "to_zipcd")));                           // 우편번호
         return row;
     }
 
     private String joinAddress(JsonNode node) {
-        String a1 = firstText(node, "to_addr1", "recv_addr1", "addr1", "recv_addr", "to_addr");
-        String a2 = firstText(node, "to_addr2", "recv_addr2", "addr2");
+        String a1 = firstText(node, "to_addr1");
+        String a2 = firstText(node, "to_addr2");
         if (a1 == null && a2 == null) return null;
         if (a1 == null) return a2;
         if (a2 == null) return a1;
@@ -306,7 +316,7 @@ public class ThreePlDispatchService {
             out.put("excludedOliveyoung", 0);
             out.put("checkNeed", 0);
             out.put("zones", Map.of(ZONE_DANBAEK, 0, ZONE_COLD, 0, ZONE_ROOM, 0));
-            out.put("pipeline", pipeline(false));
+            out.put("pipeline", pipeline(false, false));
             out.put("topProducts", List.of());
             out.put("trend7d", List.of());
             out.put("checkRows", List.of());
@@ -329,7 +339,7 @@ public class ThreePlDispatchService {
         out.put("excludedOliveyoung", intOf(row.get("excluded_oliveyoung")));
         out.put("checkNeed", intOf(row.get("check_cnt")));
         out.put("zones", new LinkedHashMap<>(Map.of(ZONE_DANBAEK, danbaek, ZONE_COLD, cold, ZONE_ROOM, room)));
-        out.put("pipeline", pipeline(true));
+        out.put("pipeline", pipeline(true, row.get("email_sent_at") != null));
         out.put("emailSentAt", row.get("email_sent_at"));
         out.put("topProducts", fromJsonList(row.get("top_products")));
         out.put("checkRows", fromJsonList(row.get("check_rows")));
@@ -341,11 +351,11 @@ public class ThreePlDispatchService {
      * 처리 현황. 수집·분류는 Phase 1 에서 실제로 돈다.
      * 발송(Phase 2)·송장(Phase 3)은 아직 만들지 않았으므로 '준비중'으로 둔다 — 안 한 일을 했다고 표시하지 않는다.
      */
-    private Map<String, Object> pipeline(boolean generated) {
+    private Map<String, Object> pipeline(boolean generated, boolean sent) {
         Map<String, Object> p = new LinkedHashMap<>();
         p.put("collect", generated ? "DONE" : "WAITING");
         p.put("classify", generated ? "DONE" : "WAITING");
-        p.put("send", "PHASE2");
+        p.put("send", sent ? "DONE" : "WAITING");
         p.put("invoice", "PHASE3");
         return p;
     }
@@ -448,7 +458,8 @@ public class ThreePlDispatchService {
     }
 
     private long parseQty(JsonNode node) {
-        String raw = firstText(node, "sales_cnt", "ord_qty", "prod_qty", "order_qty", "qty", "item_qty");
+        // 12/16: 문서상 실제 이름은 sale_cnt 다. sales_cnt 로 추측해 둔 탓에 수량이 비어 나올 뻔했다.
+        String raw = firstText(node, "sale_cnt", "sales_cnt", "ord_qty", "qty");
         if (raw == null) return 1L;
         try {
             return Math.max(1L, Long.parseLong(raw.replaceAll("[^0-9-]", "")));

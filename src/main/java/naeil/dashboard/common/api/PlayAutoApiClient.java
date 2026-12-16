@@ -316,6 +316,44 @@ public class PlayAutoApiClient {
         }
     }
 
+    /**
+     * 배송정보(택배사·송장번호) 업데이트. PUT /api/order/setInvoice
+     *
+     * 묶음번호·택배사코드·송장번호는 모두 필수다.
+     * 출고대기·출고보류·운송장출력·주문재확인·배송중 상태의 주문만 반영된다.
+     *
+     * @param orders         [{bundle_no, carr_no, invoice_no}, ...]
+     * @param overwrite      이미 송장이 있는 주문을 덮어쓸지. 기본은 false 로 둔다.
+     * @param changeComplete true 면 출고완료로, false 면 운송장출력에 머문다.
+     *                       12/16 대표 지시로 false 를 쓴다.
+     * @return 묶음번호별 성공·실패 배열
+     */
+    public JsonNode setInvoice(String token, String apiKey, List<Map<String, String>> orders,
+                               boolean overwrite, boolean changeComplete) {
+        if (orders == null || orders.isEmpty()) {
+            return objectMapper.createArrayNode();
+        }
+        Map<String, Object> body = new HashMap<>();
+        body.put("orders", orders);
+        body.put("overwrite", overwrite);
+        body.put("change_complete", changeComplete);
+
+        HttpEntity<Map<String, Object>> request = new HttpEntity<>(body, createHeaders(token, apiKey));
+        try {
+            ResponseEntity<JsonNode> response = restTemplate.exchange(
+                    "https://openapi.playauto.io/api/order/setInvoice", HttpMethod.PUT, request, JsonNode.class);
+            JsonNode result = response.getBody();
+            log.info("[PlayAuto] 송장 등록 {}건 요청", orders.size());
+            return result == null ? objectMapper.createArrayNode() : result;
+        } catch (HttpStatusCodeException e) {
+            log.error("[PlayAuto] 송장 등록 실패 {} {}", e.getStatusCode(), e.getResponseBodyAsString());
+            throw new CustomException(502, "플레이오토 송장 등록에 실패했습니다. (" + e.getStatusCode() + ")");
+        } catch (RestClientException e) {
+            log.error("[PlayAuto] 송장 등록 통신 실패", e);
+            throw new CustomException(502, "플레이오토에 연결하지 못했습니다.");
+        }
+    }
+
     private boolean shouldRetryWithoutMultiType(CustomException e, Map<String, Object> body) {
         return body.containsKey("multi_type")
                 && e.getMessage() != null
