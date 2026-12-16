@@ -39,8 +39,13 @@ public class ThreePlDispatchMailer {
     @Value("${app.threepl.mail-to:highfree@highfree.co.kr}")
     private String mailTo;
 
-    /** 11/24·12/11 대표 지시: 나가는 모든 메일에 네 개 주소 참조. 받는 사람과 겹치면 아래에서 뺀다. */
-    @Value("${app.threepl.mail-cc:highfree@highfree.co.kr,robert@highfree.co.kr,global.sales@highfree.co.kr,planab@highfree.co.kr}")
+    /**
+     * 12/16 대표 지시: 이 메일만은 Robert·global.sales·planab 를 빼고 이수현·한은엽 매니저만 참조로 넣는다.
+     * 해외 영업 메일이 아니라 국내 출고 실무 메일이라 그렇다.
+     * (11/24·12/11 의 "모든 메일에 네 개 주소 참조"는 대외 발송 메일 기준이며, 여기서는 대표가 따로 지시했다.)
+     * 받는 사람과 겹치는 주소는 아래에서 뺀다.
+     */
+    @Value("${app.threepl.mail-cc:shl@highfree.co.kr,eyh@highfree.co.kr}")
     private String mailCc;
 
     /**
