@@ -82,6 +82,7 @@ import TeamManagePage from './pages/common/TeamManagePage'
 import PersonalMemoPage from './pages/common/PersonalMemoPage'
 import ProductionOrdersPage from './pages/production/ProductionOrdersPage'
 import ThreePlDashboardPage from './pages/logistics/ThreePlDashboardPage'
+import PoPartnerPage from './pages/logistics/PoPartnerPage'
 import ProductionCostPage from './pages/production/ProductionCostPage'
 import StaffDashboardPage from './pages/staff/StaffDashboardPage'
 import StaffProjectStatusPage from './pages/staff/StaffProjectStatusPage'
@@ -103,6 +104,7 @@ const pages = {
   'my-memo': PersonalMemoPage,
   'production-orders': ProductionOrdersPage,
   '3pl-dispatch': ThreePlDashboardPage,
+  'po-partners': PoPartnerPage,
   'production-costs': ProductionCostPage,
   'platform-admin': PlatformAdminPage,
   organization: OrganizationManagementPage,

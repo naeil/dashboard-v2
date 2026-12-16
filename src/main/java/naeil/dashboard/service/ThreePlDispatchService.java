@@ -502,4 +502,43 @@ public class ThreePlDispatchService {
             return List.of();
         }
     }
+
+    // ===== 발주처 명단 (12/16 대표 지시: 대시보드에서 등록한다) =====
+
+    public List<Map<String, Object>> listPartners(Long companyId, boolean onlyActive) {
+        String sql = """
+                SELECT id, brand, email, note, active, created_at
+                  FROM po_partner
+                 WHERE company_id = ?
+                """ + (onlyActive ? " AND active = TRUE" : "") + " ORDER BY brand, email";
+        return jdbcTemplate.queryForList(sql, companyId == null ? DEFAULT_COMPANY_ID : companyId);
+    }
+
+    public Map<String, Object> savePartner(Long companyId, String brand, String email, String note) {
+        String b = brand == null ? "" : brand.trim();
+        // 주소는 소문자로 저장한다. 메일 수신기가 소문자로 맞춰보기 때문이다.
+        String e = email == null ? "" : email.trim().toLowerCase();
+        if (b.isEmpty()) throw new CustomException(400, "거래처 이름을 입력해 주세요.");
+        if (!e.matches("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$")) throw new CustomException(400, "이메일 주소를 확인해 주세요.");
+
+        jdbcTemplate.update("""
+                INSERT INTO po_partner (company_id, brand, email, note, active)
+                VALUES (?,?,?,?,TRUE)
+                ON CONFLICT (company_id, email)
+                DO UPDATE SET brand = EXCLUDED.brand, note = EXCLUDED.note, active = TRUE
+                """, companyId == null ? DEFAULT_COMPANY_ID : companyId, b, e,
+                note == null ? null : note.trim());
+        return Map.of("brand", b, "email", e);
+    }
+
+    public void deletePartner(Long companyId, Long id) {
+        jdbcTemplate.update("DELETE FROM po_partner WHERE company_id = ? AND id = ?",
+                companyId == null ? DEFAULT_COMPANY_ID : companyId, id);
+    }
+
+    /** 끄고 켜기. 거래가 끊긴 곳을 지우지 않고 명단에서만 뺀다. */
+    public void setPartnerActive(Long companyId, Long id, boolean active) {
+        jdbcTemplate.update("UPDATE po_partner SET active = ? WHERE company_id = ? AND id = ?",
+                active, companyId == null ? DEFAULT_COMPANY_ID : companyId, id);
+    }
 }

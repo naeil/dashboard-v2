@@ -15,6 +15,7 @@ import naeil.dashboard.service.AgentActivityService;
 import naeil.dashboard.service.AgentWorkService;
 import naeil.dashboard.service.AgentMonitorService;
 import naeil.dashboard.service.AuthService;
+import naeil.dashboard.service.ThreePlDispatchService;
 import naeil.dashboard.service.ThreePlInvoiceRegistrar;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -39,6 +40,7 @@ public class AgentActivityController {
     private final AuthService authService;
     private final AgentMonitorService agentMonitorService;
     private final ThreePlInvoiceRegistrar threePlInvoiceRegistrar;
+    private final ThreePlDispatchService threePlDispatchService;
 
     // ===== 에이전트 =====
 
@@ -57,6 +59,20 @@ public class AgentActivityController {
             @RequestBody Map<String, Object> body) {
         agentActivityService.requireAgentKey(key);
         return ResponseEntity.ok(agentActivityService.agentUpdate(COMPANY, id, body));
+    }
+
+    /**
+     * 발주처 명단을 회사 PC 메일 수신기에 내려준다.
+     *
+     * 12/16 대표 지시로 명단을 대시보드에서 관리하게 되었다. 수신기는 이걸 받아 파일로 남겨 두고,
+     * 서버에 못 닿는 날에는 마지막으로 받아둔 파일로 계속 돈다.
+     */
+    @GetMapping("/ingest/po-partners")
+    public ResponseEntity<Map<String, Object>> poPartners(
+            @RequestHeader(value = KEY_HEADER, required = false) String key) {
+        agentActivityService.requireAgentKey(key);
+        List<Map<String, Object>> rows = threePlDispatchService.listPartners(COMPANY, true);
+        return ResponseEntity.ok(Map.of("count", rows.size(), "partners", rows));
     }
 
     /**
