@@ -10,6 +10,12 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import naeil.dashboard.common.exception.CustomException;
@@ -31,10 +37,18 @@ public class ScheduleParseService {
     private static final ZoneId SEOUL = ZoneId.of("Asia/Seoul");
     private static final int MAX_INPUT = 4000;
     private static final int MAX_DRAFTS = 10;
+    /** 한 줄 적는 데 이보다 오래 기다리게 하지 않는다. */
+    private static final int AI_DEADLINE_SECONDS = 40;
 
     private final AiApiClient aiApiClient;
     private final AiChatService aiChatService;
     private final ObjectMapper objectMapper = new ObjectMapper();
+    // 제한 시간을 넘긴 호출은 버리고 응답한다. 버려진 작업이 쌓이지 않게 데몬 스레드로 돌린다.
+    private final ExecutorService executor = Executors.newCachedThreadPool(r -> {
+        Thread t = new Thread(r, "schedule-parse");
+        t.setDaemon(true);
+        return t;
+    });
 
     /**
      * @param companyId 회사
@@ -58,7 +72,9 @@ public class ScheduleParseService {
 
         String answer;
         try {
-            answer = aiApiClient.complete(setting, model, systemPrompt(), input);
+            answer = callWithDeadline(setting, model, input);
+        } catch (CustomException e) {
+            throw e;
         } catch (Exception e) {
             log.warn("일정 해석 실패: {}", e.getMessage());
             String msg = String.valueOf(e.getMessage());
@@ -78,6 +94,32 @@ public class ScheduleParseService {
         result.put("drafts", drafts);
         result.put("model", model);
         return result;
+    }
+
+    /**
+     * AI 호출에 자체 제한을 건다.
+     *
+     * <p>AiApiClient 는 120초, 모델 목록 조회는 25초까지 기다린다. 합치면 2분이 넘는데
+     * 한 줄 적자고 그만큼 기다리게 할 수는 없다. 여기서 더 짧게 끊고, 넘기면 바로 알려
+     * 직접 입력으로 넘어가게 한다. 끊어도 밑에서 돌던 요청은 제 갈 길을 가지만,
+     * 결과를 쓰지 않으므로 아무 데도 저장되지 않는다.
+     */
+    private String callWithDeadline(AiProviderSetting setting, String model, String input) {
+        Future<String> future = executor.submit(() -> aiApiClient.complete(setting, model, systemPrompt(), input));
+        try {
+            return future.get(AI_DEADLINE_SECONDS, TimeUnit.SECONDS);
+        } catch (TimeoutException e) {
+            future.cancel(true);
+            throw new CustomException(504,
+                    "AI 가 " + AI_DEADLINE_SECONDS + "초 안에 답하지 않았습니다. 다시 눌러 보시고, 또 멈추면 일정 추가로 직접 넣어 주세요.");
+        } catch (InterruptedException e) {
+            future.cancel(true);
+            Thread.currentThread().interrupt();
+            throw new CustomException(504, "일정 해석이 중단됐습니다. 다시 시도해 주세요.");
+        } catch (ExecutionException e) {
+            Throwable cause = e.getCause() == null ? e : e.getCause();
+            throw new IllegalStateException(cause.getMessage(), cause);
+        }
     }
 
     /* ───────── 프롬프트 ───────── */
