@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
-  getSchedules, createSchedule, setScheduleStatus, setScheduleVisibility, deleteSchedule,
+  getSchedules, createSchedule, parseSchedule, setScheduleStatus, setScheduleVisibility, deleteSchedule,
   getMeetingNotes, getMeetingNote, createMeetingNote, deleteMeetingNote,
 } from '../../api/scheduleApi'
 
@@ -137,6 +137,11 @@ export default function SchedulePage({ displayName, username, role }) {
   const [busyId, setBusyId] = useState(null)
   const [openQuote, setOpenQuote] = useState(null)
 
+  // 한 줄 입력 — AI 가 쪼갠 초안을 사람이 확인하고 등록한다. 바로 저장하지 않는다.
+  const [quickText, setQuickText] = useState('')
+  const [parsing, setParsing] = useState(false)
+  const [drafts, setDrafts] = useState([])
+
   const [showForm, setShowForm] = useState(false)
   const [form, setForm] = useState({ ...EMPTY_SCHEDULE, scheduleDate: today })
   const [saving, setSaving] = useState(false)
@@ -251,6 +256,59 @@ export default function SchedulePage({ displayName, username, role }) {
       setError(errorText(err, '일정을 지우지 못했습니다.'))
     } finally {
       setBusyId(null)
+    }
+  }
+
+  /* ───────── 한 줄 입력 ───────── */
+
+  async function runParse() {
+    const text = quickText.trim()
+    if (!text) { setError('일정 내용을 적어 주세요.'); return }
+    setParsing(true)
+    setError('')
+    try {
+      const { data } = await parseSchedule(text)
+      const list = Array.isArray(data?.drafts) ? data.drafts : []
+      if (list.length === 0) {
+        setError('일정으로 읽어내지 못했습니다. 날짜와 할 일을 같이 적어 주세요.')
+        return
+      }
+      // 등록 전까지는 화면에만 있다. 사람이 고칠 수 있게 그대로 담아 둔다.
+      setDrafts(list.map((d, i) => ({ ...EMPTY_SCHEDULE, ...d, _key: `${Date.now()}-${i}` })))
+    } catch (err) {
+      setError(errorText(err, 'AI 가 문장을 해석하지 못했습니다. 일정 추가로 직접 넣어 주세요.'))
+    } finally {
+      setParsing(false)
+    }
+  }
+
+  function editDraft(key, field, value) {
+    setDrafts((list) => list.map((d) => (d._key === key ? { ...d, [field]: value } : d)))
+  }
+
+  function dropDraft(key) {
+    setDrafts((list) => list.filter((d) => d._key !== key))
+  }
+
+  /** 확인한 초안을 실제로 저장한다. 여기서 처음으로 서버에 남는다. */
+  async function confirmDrafts() {
+    if (drafts.length === 0) return
+    const bad = drafts.find((d) => !d.scheduleDate || !String(d.title).trim())
+    if (bad) { setError('날짜와 제목이 빈 초안이 있습니다.'); return }
+    setSaving(true)
+    setError('')
+    try {
+      for (const draft of drafts) {
+        const { _key, ...payload } = draft
+        await createSchedule({ ...payload, source: 'MANUAL' })
+      }
+      setDrafts([])
+      setQuickText('')
+      await loadSchedules()
+    } catch (err) {
+      setError(errorText(err, '일정을 저장하지 못했습니다.'))
+    } finally {
+      setSaving(false)
     }
   }
 
@@ -531,6 +589,73 @@ export default function SchedulePage({ displayName, username, role }) {
   const inputCls = 'rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-sky-400 focus:outline-none'
   const selectedItems = byDate.get(selectedDay) || []
 
+  /** 한 줄 입력칸 + AI 가 쪼갠 초안 확인. 등록을 눌러야 저장된다. */
+  function quickBar() {
+    return (
+      <div className="rounded-xl border border-sky-200 bg-sky-50/60 p-3 sm:p-4">
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+          <span className="material-symbols-outlined hidden text-sky-600 sm:block">bolt</span>
+          <input
+            className="w-full rounded-lg border border-sky-300 bg-white px-3 py-2 text-sm focus:border-sky-500 focus:outline-none"
+            placeholder="한 줄로 적어 보세요. 예: 내일 오후 2시 도울 공장 방문"
+            value={quickText}
+            onChange={(e) => setQuickText(e.target.value)}
+            onKeyDown={(e) => { if (e.key === 'Enter' && !parsing) { e.preventDefault(); runParse() } }} />
+          <button type="button" onClick={runParse} disabled={parsing}
+            className="shrink-0 rounded-lg bg-sky-600 px-4 py-2 text-xs font-bold text-white disabled:opacity-50">
+            {parsing ? '읽는 중…' : '읽어 주기'}
+          </button>
+        </div>
+        <p className="mt-2 text-[11px] text-slate-500">
+          회의 내용을 통째로 붙여 넣어도 됩니다. 쪼갠 결과를 보여 드리고, 등록을 눌러야 저장됩니다.
+        </p>
+
+        {drafts.length > 0 && (
+          <div className="mt-3 space-y-2">
+            <div className="text-xs font-bold text-slate-700">
+              이렇게 읽었습니다. 맞는지 보시고 고칠 곳은 고쳐 주세요. ({drafts.length}건)
+            </div>
+            {drafts.map((draft) => (
+              <div key={draft._key} className="grid gap-2 rounded-lg border border-slate-200 bg-white p-3 sm:grid-cols-12">
+                <input type="date" className={`${inputCls} sm:col-span-3`} value={draft.scheduleDate}
+                  onChange={(e) => editDraft(draft._key, 'scheduleDate', e.target.value)} />
+                <input type="time" className={`${inputCls} sm:col-span-2`} value={draft.startTime || ''}
+                  onChange={(e) => editDraft(draft._key, 'startTime', e.target.value)} />
+                <select className={`${inputCls} sm:col-span-2`} value={draft.category}
+                  onChange={(e) => editDraft(draft._key, 'category', e.target.value)}>
+                  {CATEGORIES.map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}
+                </select>
+                <input className={`${inputCls} sm:col-span-4`} value={draft.title}
+                  onChange={(e) => editDraft(draft._key, 'title', e.target.value)} placeholder="제목" />
+                <button type="button" onClick={() => dropDraft(draft._key)}
+                  className="rounded-lg bg-slate-100 px-2 py-2 text-xs font-bold text-slate-500 hover:bg-slate-200 sm:col-span-1">
+                  빼기
+                </button>
+                {(draft.detail || draft.counterpart || draft.location) && (
+                  <div className="text-[11px] text-slate-500 sm:col-span-12">
+                    {draft.counterpart && <span className="mr-2">상대: {draft.counterpart}</span>}
+                    {draft.location && <span className="mr-2">장소: {draft.location}</span>}
+                    {draft.detail && <span>{draft.detail}</span>}
+                  </div>
+                )}
+              </div>
+            ))}
+            <div className="flex items-center gap-2">
+              <button type="button" onClick={confirmDrafts} disabled={saving}
+                className="rounded-lg bg-slate-800 px-4 py-2 text-xs font-bold text-white disabled:opacity-50">
+                {saving ? '저장 중…' : `${drafts.length}건 등록`}
+              </button>
+              <button type="button" onClick={() => setDrafts([])}
+                className="rounded-lg bg-white px-4 py-2 text-xs font-bold text-slate-600 ring-1 ring-slate-200">
+                취소
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
+    )
+  }
+
   function scheduleForm() {
     return (
       <form onSubmit={submitSchedule} className="grid gap-3 rounded-xl border border-slate-200 bg-white p-4 md:grid-cols-4">
@@ -657,6 +782,8 @@ export default function SchedulePage({ displayName, username, role }) {
                 className="ml-auto shrink-0 rounded-lg bg-slate-800 px-4 py-2 text-xs font-bold text-white sm:ml-0">일정 추가</button>
             </div>
           </div>
+
+          {quickBar()}
 
           {showForm && scheduleForm()}
 

@@ -9,6 +9,10 @@ export const getSchedules = (from, to, companyId = 1) =>
 export const createSchedule = (payload, companyId = 1) =>
   api.post(BASE, payload, { params: { companyId } })
 
+// 한 줄로 친 말을 일정 초안으로 쪼개 받아온다. 저장은 안 된다.
+export const parseSchedule = (text, companyId = 1) =>
+  api.post(`${BASE}/parse`, { text }, { params: { companyId } })
+
 export const updateSchedule = (id, payload, companyId = 1) =>
   api.put(`${BASE}/${id}`, payload, { params: { companyId } })
 

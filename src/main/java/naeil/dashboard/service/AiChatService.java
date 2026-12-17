@@ -325,14 +325,16 @@ public class AiChatService {
         }
     }
 
-    private AiProviderSetting firstActiveSetting(Long companyId) {
+    /** 일정 한 줄 해석(ScheduleParseService)에서도 같은 인증 정보를 쓴다. */
+    public AiProviderSetting firstActiveSetting(Long companyId) {
         return aiProviderSettingRepository.findByCompanyIdOrderByProviderAsc(companyId).stream()
                 .filter(s -> Boolean.TRUE.equals(s.getIsActive()))
                 .filter(s -> s.getApiKey() != null && !s.getApiKey().isBlank())
                 .findFirst().orElse(null);
     }
 
-    private String resolveModel(Long companyId, AiProvider provider) {
+    /** 일정 한 줄 해석에서도 같은 모델 선택 규칙을 쓴다. */
+    public String resolveModel(Long companyId, AiProvider provider) {
         if (cachedModel != null && cachedModelProvider == provider
                 && System.currentTimeMillis() - cachedModelAt < 3_600_000L) {
             return cachedModel;

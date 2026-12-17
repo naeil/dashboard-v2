@@ -9,6 +9,7 @@ import naeil.dashboard.dto.AuthUser;
 import naeil.dashboard.entity.MeetingNote;
 import naeil.dashboard.entity.ScheduleEntry;
 import naeil.dashboard.service.AuthService;
+import naeil.dashboard.service.ScheduleParseService;
 import naeil.dashboard.service.ScheduleService;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -34,6 +35,7 @@ import org.springframework.web.bind.annotation.RestController;
 public class ScheduleController {
 
     private final ScheduleService scheduleService;
+    private final ScheduleParseService scheduleParseService;
 
     private static LocalDate parse(String value) {
         return (value == null || value.isBlank()) ? null : LocalDate.parse(value.trim());
@@ -60,6 +62,20 @@ public class ScheduleController {
             @RequestParam(defaultValue = "1") Long companyId,
             @RequestBody Map<String, Object> body) {
         return ResponseEntity.ok(scheduleService.createSchedule(companyId, viewer(request), body));
+    }
+
+    /**
+     * 한 줄로 친 말을 일정 초안으로 쪼개 돌려준다. 저장하지 않는다.
+     * 사람이 화면에서 확인하고 POST /api/schedules 로 등록해야 들어간다.
+     */
+    @PostMapping("/parse")
+    public ResponseEntity<Map<String, Object>> parseSchedule(
+            HttpServletRequest request,
+            @RequestParam(defaultValue = "1") Long companyId,
+            @RequestBody Map<String, Object> body) {
+        viewer(request); // 로그인 확인만 한다. 해석 결과는 누구에게나 같다.
+        Object text = body == null ? null : body.get("text");
+        return ResponseEntity.ok(scheduleParseService.parse(companyId, text == null ? null : String.valueOf(text)));
     }
 
     @PutMapping("/{id}")
