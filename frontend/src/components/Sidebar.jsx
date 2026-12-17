@@ -21,6 +21,7 @@ export const defaultMenuSections = [
       { id: 'ceo-dashboard', icon: 'monitoring', label: 'CEO 전략 대시보드', roles: ['EXECUTIVE'] },
       { id: 'cfo-dashboard', icon: 'account_balance', label: 'CFO 재무관리', roles: ['EXECUTIVE'] },
       { id: 'personal-task-board', icon: 'checklist', label: '개인 업무 관리', roles: ['EXECUTIVE'] },
+      { id: 'schedule-board', icon: 'event_note', label: '일정 · 회의 관리', roles: ['EXECUTIVE'] },
     ],
   },
   {
@@ -85,6 +86,7 @@ export const defaultMenuSections = [
 
       { id: 'agent-control-room', icon: 'monitoring', label: 'AI 관제실', roles: ['EXECUTIVE', 'MANAGER', 'EMPLOYEE', 'HR_MANAGER'] },
       { id: 'contact-log', icon: 'forum', label: '상담·미팅 기록', roles: ['EXECUTIVE', 'MANAGER', 'EMPLOYEE', 'HR_MANAGER'] },
+      { id: 'schedule-board', icon: 'event_note', label: '일정 · 회의 관리', roles: ['EXECUTIVE', 'MANAGER', 'EMPLOYEE', 'HR_MANAGER'] },
       { id: 'group-buy', icon: 'groups_3', label: 'AI 공동구매', roles: ['EXECUTIVE', 'MANAGER', 'EMPLOYEE', 'HR_MANAGER'] },
       { id: 'group-buy-partner', icon: 'handshake', label: '공구 파트너 정산', roles: ['EXECUTIVE', 'MANAGER', 'EMPLOYEE'] },
       { id: 'my-memo', icon: 'edit_note', label: '내 업무 메모', roles: ['EXECUTIVE', 'MANAGER', 'EMPLOYEE'] },

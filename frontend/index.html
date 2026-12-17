@@ -2,7 +2,14 @@
 <html lang="ko">
   <head>
     <meta charset="utf-8">
-    <meta content="width=device-width, initial-scale=1.0" name="viewport">
+    <!-- viewport-fit=cover 가 없으면 아이폰에서 env(safe-area-inset-*) 가 전부 0 으로 나와
+         노치·홈바에 화면이 가려진다. 휴대폰 레이아웃이 그 값을 쓰고 있으므로 꼭 필요하다. -->
+    <meta content="width=device-width, initial-scale=1.0, viewport-fit=cover" name="viewport">
+    <meta name="theme-color" content="#0284c7">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="default">
+    <meta name="apple-mobile-web-app-title" content="내일그룹">
+    <meta name="mobile-web-app-capable" content="yes">
     <title>NAEIL DASHBOARD</title>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet" />
     <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap" rel="stylesheet">

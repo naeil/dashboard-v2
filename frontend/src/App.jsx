@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import ExecutiveHeader from './components/ExecutiveHeader'
 import Sidebar, { useVisibleMenuSections } from './components/Sidebar'
 import TopNav from './components/TopNav'
@@ -8,6 +8,7 @@ import AttendanceAdminPage from './pages/executive/AttendanceAdminPage'
 import BrandHealthPage from './pages/executive/BrandHealthPage'
 import FieldDataInputPage from './pages/executive/FieldDataInputPage'
 import PersonalTaskBoardPage from './pages/executive/PersonalTaskBoardPage'
+import SchedulePage from './pages/executive/SchedulePage'
 import CashFlowPage from './pages/executive/CashFlowPage'
 import CashPositionPage from './pages/executive/CashPositionPage'
 import CfoDashboardPage from './pages/executive/cfo/CfoDashboardPage'
@@ -175,15 +176,17 @@ const pages = {
   'brand-health': BrandHealthPage,
   'field-data-input': FieldDataInputPage,
     'personal-task-board': PersonalTaskBoardPage,
+  'schedule-board': SchedulePage,
   settings: Settings,
 }
 
+// 휴대폰 아래쪽 탭. menu 는 페이지가 아니라 서랍을 여는 버튼이다(id: '__menu').
 const mobileTabs = [
   { id: 'platform', label: '홈', icon: 'apps' },
+  { id: 'schedule-board', label: '일정', icon: 'event_note' },
   { id: 'channel-sales', label: '매출', icon: 'leaderboard' },
   { id: 'settlement-schedule', label: '정산', icon: 'payments' },
-  { id: 'inventory', label: '재고', icon: 'warehouse' },
-  { id: 'staff-dashboard', label: '더보기', icon: 'menu' },
+  { id: '__menu', label: '전체메뉴', icon: 'menu' },
 ]
 
 // 새 배포 감지: 5분마다 index.html의 번들 해시를 확인해 바뀌면 새로고침 안내
@@ -235,8 +238,9 @@ function useIsMobile() {
   return isMobile
 }
 
-function MobileLayout({ activePage, setPage, session, userRole }) {
+function MobileLayout({ activePage, setPage, session, userRole, sections = [] }) {
   const [menuOpen, setMenuOpen] = useState(false)
+  const [menuQuery, setMenuQuery] = useState('')
   const PageComponent = pages[activePage] || PlatformOverviewPage
 
   useEffect(() => {
@@ -248,25 +252,35 @@ function MobileLayout({ activePage, setPage, session, userRole }) {
     return () => document.removeEventListener('pointerdown', handler)
   }, [menuOpen])
 
-  const navItems = [
-    { id: 'platform', label: '업무 홈', icon: 'apps' },
-    { id: 'ceo-dashboard', label: 'CEO 전략 대시보드', icon: 'monitoring' },
-    { id: 'cfo-dashboard', label: 'CFO 재무관리', icon: 'account_balance' },
-    { id: 'cash-flow', label: '현금 흐름', icon: 'account_balance_wallet' },
-    { id: 'channel-sales', label: '실시간 매출', icon: 'leaderboard' },
-    { id: 'settlement-schedule', label: '정산 예정', icon: 'payments' },
-    { id: 'inventory', label: '재고 현황', icon: 'warehouse' },
-    { id: 'receivables', label: '미수금', icon: 'credit_score' },
-    { id: 'staff-dashboard', label: '직원 대시보드', icon: 'dashboard' },
-    { id: 'staff-work-report', label: '업무 보고', icon: 'assignment_add' },
-    { id: 'staff-project-status', label: '프로젝트 현황', icon: 'view_timeline' },
-    { id: 'work-management', label: '업무 진행 관리', icon: 'assignment' },
-    { id: 'employee-performance', label: '직원 성과 분석', icon: 'analytics' },
-    { id: 'channel-operations', label: '채널 운영', icon: 'storefront' },
-    { id: 'customer-inquiry', label: 'CS 문의', icon: 'forum' },
-    { id: 'incentive-summary', label: '직원 인센티브', icon: 'payments' },
-    { id: 'account', label: '내 계정', icon: 'account_circle' },
-  ]
+  // 서랍 메뉴는 PC 사이드바와 같은 목록(visibleSections)을 쓴다.
+  // 예전에는 여기에 17개를 손으로 적어 둬서, 새 메뉴를 만들어도 휴대폰에서는 안 보였고
+  // 직원에게 보이면 안 되는 메뉴(CFO 재무관리 등)가 그대로 떠 있었다.
+  const menuSections = useMemo(() => {
+    const q = menuQuery.trim().toLowerCase()
+    const base = sections
+      .map((section) => ({
+        ...section,
+        items: section.items.filter((item) => pages[item.id]),
+      }))
+      .filter((section) => section.items.length > 0)
+    if (!q) return base
+    return base
+      .map((section) => ({
+        ...section,
+        items: section.items.filter((item) => item.label.toLowerCase().includes(q)),
+      }))
+      .filter((section) => section.items.length > 0)
+  }, [sections, menuQuery])
+
+  const openMenu = () => { setMenuQuery(''); setMenuOpen(true) }
+
+  // 서랍이 열려 있으면 탭바는 어두운 막(z-50) 아래라 눌리지 않는다.
+  // 닫을 때는 ✕ 또는 어두운 쪽을 누른다.
+  const handleTab = (tabId) => {
+    if (tabId === '__menu') { openMenu(); return }
+    setMenuOpen(false)
+    setPage(tabId)
+  }
 
   return (
     <div className="app-light flex h-dvh flex-col bg-slate-50 text-slate-900" style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}>
@@ -275,7 +289,7 @@ function MobileLayout({ activePage, setPage, session, userRole }) {
         <button
           type="button"
           className="mobile-drawer flex h-11 w-11 items-center justify-center rounded-lg text-slate-600 hover:bg-slate-100"
-          onClick={() => setMenuOpen(true)}
+          onClick={openMenu}
           aria-label="메뉴 열기"
         >
           <span className="material-symbols-outlined text-2xl">menu</span>
@@ -310,18 +324,43 @@ function MobileLayout({ activePage, setPage, session, userRole }) {
                 <p className="text-xs text-slate-500">{session?.department || ''}</p>
               </div>
             </div>
-            <nav className="flex-1 overflow-y-auto py-2">
-              {navItems.map((item) => {
-                const isActive = activePage === item.id
-                return (
-                  <button key={item.id} type="button"
-                    onClick={() => { setPage(item.id); setMenuOpen(false) }}
-                    className={`flex w-full items-center gap-3 px-4 py-3 text-sm font-bold transition-colors ${isActive ? 'bg-sky-500 text-white' : 'text-slate-700 hover:bg-slate-100'}`}>
-                    <span className="material-symbols-outlined shrink-0 text-xl">{item.icon}</span>
-                    <span>{item.label}</span>
-                  </button>
-                )
-              })}
+            <div className="border-b border-slate-200 px-3 py-2">
+              <div className="flex items-center gap-2 rounded-lg bg-slate-100 px-3">
+                <span className="material-symbols-outlined text-lg text-slate-400">search</span>
+                <input
+                  value={menuQuery}
+                  onChange={(e) => setMenuQuery(e.target.value)}
+                  placeholder="메뉴 검색 (예: 일정, 매출)"
+                  className="w-full bg-transparent py-2.5 text-sm text-slate-700 placeholder:text-slate-400 focus:outline-none"
+                />
+                {menuQuery && (
+                  <button type="button" onClick={() => setMenuQuery('')}
+                    className="material-symbols-outlined text-lg text-slate-400">close</button>
+                )}
+              </div>
+            </div>
+            <nav className="flex-1 overflow-y-auto py-1">
+              {menuSections.length === 0 && (
+                <p className="px-4 py-8 text-center text-sm text-slate-400">찾는 메뉴가 없습니다.</p>
+              )}
+              {menuSections.map((section) => (
+                <div key={section.id} className="pb-1">
+                  <p className="bg-slate-50 px-4 py-1.5 text-[11px] font-black uppercase tracking-wider text-slate-400">
+                    {section.title}
+                  </p>
+                  {section.items.map((item) => {
+                    const isActive = activePage === item.id
+                    return (
+                      <button key={`${section.id}-${item.id}`} type="button"
+                        onClick={() => { setPage(item.id); setMenuOpen(false) }}
+                        className={`flex w-full items-center gap-3 px-4 py-3 text-left text-sm font-bold transition-colors ${isActive ? 'bg-sky-500 text-white' : 'text-slate-700 hover:bg-slate-100'}`}>
+                        <span className="material-symbols-outlined shrink-0 text-xl">{item.icon}</span>
+                        <span className="min-w-0 flex-1 break-keep">{item.label}</span>
+                      </button>
+                    )
+                  })}
+                </div>
+              ))}
             </nav>
             <div className="border-t border-slate-200 p-4">
               <button type="button"
@@ -336,7 +375,7 @@ function MobileLayout({ activePage, setPage, session, userRole }) {
         </div>
       )}
 
-      <main className="flex-1 overflow-y-auto" style={{ paddingBottom: '72px' }}>
+      <main className="flex-1 overflow-y-auto px-3 py-4" style={{ paddingBottom: '88px' }}>
         <PageComponent
           onNavigate={(id) => { setPage(id); setMenuOpen(false) }}
           username={session?.username}
@@ -351,10 +390,10 @@ function MobileLayout({ activePage, setPage, session, userRole }) {
       <nav className="fixed inset-x-0 bottom-0 z-40 border-t border-slate-200 bg-white/95 backdrop-blur-sm" style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}>
         <div className="grid h-16 grid-cols-5">
           {mobileTabs.map((tab) => {
-            const active = activePage === tab.id
+            const active = tab.id === '__menu' ? menuOpen : activePage === tab.id
             return (
               <button key={tab.id} type="button"
-                onClick={() => setPage(tab.id)}
+                onClick={() => handleTab(tab.id)}
                 className={`flex flex-col items-center justify-center gap-0.5 rounded-none text-[11px] font-medium transition-colors ${active ? 'text-sky-600' : 'text-slate-400 hover:text-slate-600'}`}>
                 <span className={`material-symbols-outlined text-[22px] ${active ? 'filled' : ''}`}>{tab.icon}</span>
                 <span>{tab.label}</span>
@@ -448,7 +487,15 @@ export default function App() {
   const userRole = session.role ?? 'EMPLOYEE'
 
   if (isMobile) {
-    return <MobileLayout activePage={page} setPage={setPage} session={session} userRole={userRole} />
+    return (
+      <MobileLayout
+        activePage={page}
+        setPage={setPage}
+        session={session}
+        userRole={userRole}
+        sections={visibleSections}
+      />
+    )
   }
 
   const PageComponent = pages[page] || PlatformOverviewPage
