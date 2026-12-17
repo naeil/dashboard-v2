@@ -90,6 +90,24 @@ function errorText(err, fallback) {
   return err?.response?.data?.message || fallback
 }
 
+/**
+ * 한 줄 해석 전용 에러 문구.
+ * 서버가 보내는 에러에는 늘 message 가 있다. 그게 없으면 서버까지 못 간 것이므로
+ * "AI 가 해석 못 했다"로 뭉뚱그리지 않고 어디서 막혔는지 그대로 말해 준다.
+ */
+function parseErrorText(err) {
+  const message = err?.response?.data?.message
+  if (message) return message
+  const status = err?.response?.status
+  if (!status) return '서버에 연결하지 못했습니다. 인터넷 연결을 확인해 주세요.'
+  if (status === 401) return '로그인이 풀렸습니다. 새로고침 후 다시 로그인해 주세요.'
+  if (status === 404 || status === 405) {
+    return '서버가 아직 이 기능을 모릅니다. 배포가 끝나지 않았을 수 있으니 몇 분 뒤 새로고침해 주세요.'
+  }
+  if (status >= 500) return `서버에 문제가 생겼습니다 (${status}). 관리자에게 알려 주세요.`
+  return `요청이 거절됐습니다 (${status}).`
+}
+
 /** 월간 달력이 실제로 그리는 칸의 시작·끝. 앞뒤 달 날짜까지 포함한다. */
 function monthGridRange(anchor) {
   const d = asDate(anchor)
@@ -276,7 +294,7 @@ export default function SchedulePage({ displayName, username, role }) {
       // 등록 전까지는 화면에만 있다. 사람이 고칠 수 있게 그대로 담아 둔다.
       setDrafts(list.map((d, i) => ({ ...EMPTY_SCHEDULE, ...d, _key: `${Date.now()}-${i}` })))
     } catch (err) {
-      setError(errorText(err, 'AI 가 문장을 해석하지 못했습니다. 일정 추가로 직접 넣어 주세요.'))
+      setError(parseErrorText(err))
     } finally {
       setParsing(false)
     }
