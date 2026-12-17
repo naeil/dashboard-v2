@@ -98,6 +98,10 @@ function errorText(err, fallback) {
 function parseErrorText(err) {
   const message = err?.response?.data?.message
   if (message) return message
+  // 제한 시간을 넘긴 경우. 응답이 아예 없어서 status 가 없다.
+  if (err?.code === 'ECONNABORTED') {
+    return 'AI 가 제때 답하지 않았습니다. 다시 눌러 보시고, 또 멈추면 일정 추가로 직접 넣어 주세요.'
+  }
   const status = err?.response?.status
   if (!status) return '서버에 연결하지 못했습니다. 인터넷 연결을 확인해 주세요.'
   if (status === 401) return '로그인이 풀렸습니다. 새로고침 후 다시 로그인해 주세요.'
@@ -625,7 +629,9 @@ export default function SchedulePage({ displayName, username, role }) {
           </button>
         </div>
         <p className="mt-2 text-[11px] text-slate-500">
-          회의 내용을 통째로 붙여 넣어도 됩니다. 쪼갠 결과를 보여 드리고, 등록을 눌러야 저장됩니다.
+          {parsing
+            ? 'AI 가 읽고 있습니다. 처음 누르면 1분 가까이 걸릴 수 있습니다. 그대로 두세요.'
+            : '회의 내용을 통째로 붙여 넣어도 됩니다. 쪼갠 결과를 보여 드리고, 등록을 눌러야 저장됩니다.'}
         </p>
 
         {drafts.length > 0 && (

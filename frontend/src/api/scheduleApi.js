@@ -10,8 +10,10 @@ export const createSchedule = (payload, companyId = 1) =>
   api.post(BASE, payload, { params: { companyId } })
 
 // 한 줄로 친 말을 일정 초안으로 쪼개 받아온다. 저장은 안 된다.
+// 기본 axios 설정에는 제한 시간이 없어서, 응답이 안 오면 화면이 '읽는 중' 에서 멈춘다.
+// 서버는 AI 를 최대 120초 기다리므로 그보다 조금 길게 잡아 둔다.
 export const parseSchedule = (text, companyId = 1) =>
-  api.post(`${BASE}/parse`, { text }, { params: { companyId } })
+  api.post(`${BASE}/parse`, { text }, { params: { companyId }, timeout: 130000 })
 
 export const updateSchedule = (id, payload, companyId = 1) =>
   api.put(`${BASE}/${id}`, payload, { params: { companyId } })
