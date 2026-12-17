@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
   getSchedules, createSchedule, parseSchedule, setScheduleStatus, setScheduleVisibility, deleteSchedule,
-  getMeetingNotes, getMeetingNote, createMeetingNote, deleteMeetingNote,
+  getMeetingNotes, getMeetingNote, createMeetingNote, parseMeeting, deleteMeetingNote,
 } from '../../api/scheduleApi'
 
 /**
@@ -172,6 +172,12 @@ export default function SchedulePage({ displayName, username, role }) {
   const [notesLoading, setNotesLoading] = useState(false)
   const [openNote, setOpenNote] = useState(null)
   const [noteDetail, setNoteDetail] = useState(null)
+  // 회의록 장문 입력 — AI 가 회의록 1건 + 일정들로 쪼갠 것을 확인하고 등록한다.
+  const [noteText, setNoteText] = useState('')
+  const [noteParsing, setNoteParsing] = useState(false)
+  const [noteDraft, setNoteDraft] = useState(null)
+  const [noteDrafts, setNoteDrafts] = useState([])
+
   const [showNoteForm, setShowNoteForm] = useState(false)
   const [noteForm, setNoteForm] = useState({ ...EMPTY_MEETING, meetingDate: today })
 
@@ -346,6 +352,69 @@ export default function SchedulePage({ displayName, username, role }) {
       await loadSchedules()
     } catch (err) {
       setError(errorText(err, '일정을 저장하지 못했습니다.'))
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  /* ───────── 회의록 장문 입력 ───────── */
+
+  async function runNoteParse() {
+    const text = noteText.trim()
+    if (!text) { setError('회의 내용을 붙여 넣어 주세요.'); return }
+    setNoteParsing(true)
+    setError('')
+    try {
+      const { data } = await parseMeeting(text)
+      if (!data?.note) { setError('회의록으로 읽어내지 못했습니다.'); return }
+      setNoteDraft(data.note)
+      const list = Array.isArray(data.drafts) ? data.drafts : []
+      setNoteDrafts(list.map((d, i) => ({ ...EMPTY_SCHEDULE, ...d, _key: `${Date.now()}-${i}` })))
+    } catch (err) {
+      setError(parseErrorText(err))
+    } finally {
+      setNoteParsing(false)
+    }
+  }
+
+  function editNoteDraft(field, value) {
+    setNoteDraft((n) => (n ? { ...n, [field]: value } : n))
+  }
+
+  function editNoteSchedule(key, field, value) {
+    setNoteDrafts((list) => list.map((d) => (d._key === key ? { ...d, [field]: value } : d)))
+  }
+
+  function clearNoteDraft() {
+    setNoteDraft(null)
+    setNoteDrafts([])
+  }
+
+  /**
+   * 확인한 회의록과 일정을 저장한다.
+   * 회의록을 먼저 만들고, 받은 id 로 일정들을 묶는다. 그래야 회의록을 펼쳤을 때
+   * 그 회의에서 나온 일정이 같이 보인다.
+   */
+  async function confirmNoteDraft() {
+    if (!noteDraft) return
+    if (!String(noteDraft.title || '').trim()) { setError('회의 제목이 비었습니다.'); return }
+    if (!noteDraft.meetingDate) { setError('회의 날짜가 비었습니다.'); return }
+    const bad = noteDrafts.find((d) => !d.scheduleDate || !String(d.title).trim())
+    if (bad) { setError('날짜나 제목이 빈 할 일이 있습니다.'); return }
+    setSaving(true)
+    setError('')
+    try {
+      const { data: saved } = await createMeetingNote({ ...noteDraft, source: 'MEETING' })
+      for (const draft of noteDrafts) {
+        const { _key, ...payload } = draft
+        await createSchedule({ ...payload, source: 'MEETING', meetingNoteId: saved?.id })
+      }
+      clearNoteDraft()
+      setNoteText('')
+      await loadNotes()
+      await loadSchedules()
+    } catch (err) {
+      setError(errorText(err, '회의록을 저장하지 못했습니다.'))
     } finally {
       setSaving(false)
     }
@@ -680,6 +749,101 @@ export default function SchedulePage({ displayName, username, role }) {
     )
   }
 
+  /** 회의록 장문 입력칸 + 쪼갠 결과 확인. 등록을 눌러야 저장된다. */
+  function noteQuickBar() {
+    return (
+      <div className="rounded-xl border border-sky-200 bg-sky-50/60 p-3 sm:p-4">
+        <div className="mb-2 flex items-center gap-2">
+          <span className="material-symbols-outlined text-sky-600">auto_awesome</span>
+          <span className="text-sm font-bold text-slate-700">회의 내용 붙여 넣기</span>
+        </div>
+        <textarea
+          className="w-full rounded-lg border border-sky-300 bg-white px-3 py-2 text-sm focus:border-sky-500 focus:outline-none"
+          rows={5}
+          placeholder={'회의한 내용이나 받은 메일을 그대로 붙여 넣으세요.\n날짜·제목·참석자·결정사항으로 정리하고, 안에 있는 할 일은 날짜별 일정으로 쪼개 드립니다.'}
+          value={noteText}
+          onChange={(e) => setNoteText(e.target.value)} />
+        <div className="mt-2 flex items-center gap-2">
+          <button type="button" onClick={runNoteParse} disabled={noteParsing}
+            className="rounded-lg bg-sky-600 px-4 py-2 text-xs font-bold text-white disabled:opacity-50">
+            {noteParsing ? '읽는 중…' : '정리해 주기'}
+          </button>
+          <span className="text-[11px] text-slate-500">
+            {noteParsing
+              ? 'AI 가 읽고 있습니다. 긴 글은 30초 넘게 걸릴 수 있습니다. 그대로 두세요.'
+              : '등록을 눌러야 저장됩니다. 그 전에는 아무것도 안 들어갑니다.'}
+          </span>
+        </div>
+
+        {noteDraft && (
+          <div className="mt-3 space-y-3">
+            <div className="grid gap-2 rounded-lg border border-slate-200 bg-white p-3 sm:grid-cols-12">
+              <div className="text-xs font-bold text-slate-700 sm:col-span-12">회의록</div>
+              <input type="date" className={`${inputCls} sm:col-span-3`} value={noteDraft.meetingDate || ''}
+                onChange={(e) => editNoteDraft('meetingDate', e.target.value)} />
+              <input type="time" className={`${inputCls} sm:col-span-2`} value={noteDraft.startTime || ''}
+                onChange={(e) => editNoteDraft('startTime', e.target.value)} />
+              <input className={`${inputCls} sm:col-span-7`} value={noteDraft.title || ''}
+                onChange={(e) => editNoteDraft('title', e.target.value)} placeholder="회의 제목" />
+              <input className={`${inputCls} sm:col-span-12`} value={noteDraft.attendees || ''}
+                onChange={(e) => editNoteDraft('attendees', e.target.value)} placeholder="참석자" />
+              <textarea className={`${inputCls} sm:col-span-12`} rows={2} value={noteDraft.summary || ''}
+                onChange={(e) => editNoteDraft('summary', e.target.value)} placeholder="요약" />
+              <textarea className={`${inputCls} sm:col-span-12`} rows={6} value={noteDraft.content || ''}
+                onChange={(e) => editNoteDraft('content', e.target.value)} placeholder="본문" />
+              <textarea className={`${inputCls} sm:col-span-12`} rows={2} value={noteDraft.decisions || ''}
+                onChange={(e) => editNoteDraft('decisions', e.target.value)} placeholder="결정사항" />
+            </div>
+
+            {noteDrafts.length > 0 && (
+              <div className="space-y-2">
+                <div className="text-xs font-bold text-slate-700">
+                  이 회의에서 나온 할 일 {noteDrafts.length}건. 등록하면 위 회의록에 묶입니다.
+                </div>
+                {noteDrafts.map((draft) => (
+                  <div key={draft._key} className="grid gap-2 rounded-lg border border-slate-200 bg-white p-3 sm:grid-cols-12">
+                    <input type="date" className={`${inputCls} sm:col-span-3`} value={draft.scheduleDate}
+                      onChange={(e) => editNoteSchedule(draft._key, 'scheduleDate', e.target.value)} />
+                    <input type="time" className={`${inputCls} sm:col-span-2`} value={draft.startTime || ''}
+                      onChange={(e) => editNoteSchedule(draft._key, 'startTime', e.target.value)} />
+                    <select className={`${inputCls} sm:col-span-2`} value={draft.category}
+                      onChange={(e) => editNoteSchedule(draft._key, 'category', e.target.value)}>
+                      {CATEGORIES.map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}
+                    </select>
+                    <input className={`${inputCls} sm:col-span-4`} value={draft.title}
+                      onChange={(e) => editNoteSchedule(draft._key, 'title', e.target.value)} placeholder="할 일" />
+                    <button type="button"
+                      onClick={() => setNoteDrafts((list) => list.filter((d) => d._key !== draft._key))}
+                      className="rounded-lg bg-slate-100 px-2 py-2 text-xs font-bold text-slate-500 hover:bg-slate-200 sm:col-span-1">
+                      빼기
+                    </button>
+                    {(draft.detail || draft.counterpart) && (
+                      <div className="text-[11px] text-slate-500 sm:col-span-12">
+                        {draft.counterpart && <span className="mr-2">상대: {draft.counterpart}</span>}
+                        {draft.detail && <span>{draft.detail}</span>}
+                      </div>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
+
+            <div className="flex items-center gap-2">
+              <button type="button" onClick={confirmNoteDraft} disabled={saving}
+                className="rounded-lg bg-slate-800 px-4 py-2 text-xs font-bold text-white disabled:opacity-50">
+                {saving ? '저장 중…' : `회의록 + 일정 ${noteDrafts.length}건 등록`}
+              </button>
+              <button type="button" onClick={clearNoteDraft}
+                className="rounded-lg bg-white px-4 py-2 text-xs font-bold text-slate-600 ring-1 ring-slate-200">
+                취소
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
+    )
+  }
+
   function scheduleForm() {
     return (
       <form onSubmit={submitSchedule} className="grid gap-3 rounded-xl border border-slate-200 bg-white p-4 md:grid-cols-4">
@@ -901,10 +1065,12 @@ export default function SchedulePage({ displayName, username, role }) {
 
       {tab === 'meeting' && (
         <>
+          {noteQuickBar()}
+
           <div className="flex justify-end">
             <button type="button" onClick={() => setShowNoteForm((v) => !v)}
               className="rounded-lg bg-slate-800 px-4 py-2 text-xs font-bold text-white">
-              {showNoteForm ? '닫기' : '회의록 작성'}
+              {showNoteForm ? '닫기' : '직접 쓰기'}
             </button>
           </div>
 

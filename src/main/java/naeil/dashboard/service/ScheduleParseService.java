@@ -36,6 +36,8 @@ public class ScheduleParseService {
 
     private static final ZoneId SEOUL = ZoneId.of("Asia/Seoul");
     private static final int MAX_INPUT = 4000;
+    /** 회의록은 메일을 통째로 붙여 넣는 일이 많아 더 넉넉히 받는다. */
+    private static final int MAX_MEETING_INPUT = 12000;
     private static final int MAX_DRAFTS = 10;
     /** 한 줄 적는 데 이보다 오래 기다리게 하지 않는다. */
     private static final int AI_DEADLINE_SECONDS = 40;
@@ -72,7 +74,7 @@ public class ScheduleParseService {
 
         String answer;
         try {
-            answer = callWithDeadline(setting, model, input);
+            answer = callWithDeadline(setting, model, systemPrompt(), input);
         } catch (CustomException e) {
             throw e;
         } catch (Exception e) {
@@ -104,8 +106,8 @@ public class ScheduleParseService {
      * 직접 입력으로 넘어가게 한다. 끊어도 밑에서 돌던 요청은 제 갈 길을 가지만,
      * 결과를 쓰지 않으므로 아무 데도 저장되지 않는다.
      */
-    private String callWithDeadline(AiProviderSetting setting, String model, String input) {
-        Future<String> future = executor.submit(() -> aiApiClient.complete(setting, model, systemPrompt(), input));
+    private String callWithDeadline(AiProviderSetting setting, String model, String prompt, String input) {
+        Future<String> future = executor.submit(() -> aiApiClient.complete(setting, model, prompt, input));
         try {
             return future.get(AI_DEADLINE_SECONDS, TimeUnit.SECONDS);
         } catch (TimeoutException e) {
@@ -120,6 +122,60 @@ public class ScheduleParseService {
             Throwable cause = e.getCause() == null ? e : e.getCause();
             throw new IllegalStateException(cause.getMessage(), cause);
         }
+    }
+
+    /**
+     * 회의 내용을 장문으로 받아 회의록 한 건과 그 안의 일정들로 쪼갠다.
+     *
+     * <p>{@link #parse} 와 마찬가지로 저장하지 않는다. 사람이 화면에서 확인하고
+     * 등록을 눌러야 들어간다. 등록할 때 일정은 회의록에 묶인다.
+     *
+     * @return success / note(회의록 초안) / drafts(일정 초안 목록) / model
+     */
+    public Map<String, Object> parseMeeting(Long companyId, String text) {
+        if (text == null || text.isBlank()) {
+            throw new CustomException(400, "회의 내용을 입력해 주세요.");
+        }
+        String input = text.trim();
+        if (input.length() > MAX_MEETING_INPUT) {
+            input = input.substring(0, MAX_MEETING_INPUT);
+        }
+
+        AiProviderSetting setting = aiChatService.firstActiveSetting(companyId);
+        if (setting == null) {
+            throw new CustomException(400, "활성화된 AI 인증 정보가 없습니다. [시스템 > AI 설정]에서 등록하세요.");
+        }
+        String model = aiChatService.resolveModel(companyId, setting.getProvider());
+
+        String answer;
+        try {
+            answer = callWithDeadline(setting, model, meetingSystemPrompt(), input);
+        } catch (CustomException e) {
+            throw e;
+        } catch (Exception e) {
+            log.warn("회의록 해석 실패: {}", e.getMessage());
+            String msg = String.valueOf(e.getMessage());
+            if (msg.contains("429") || msg.toLowerCase().contains("quota") || msg.toLowerCase().contains("rate")) {
+                throw new CustomException(429, "AI 사용량 한도에 걸렸습니다. 잠시 후 다시 해 보세요.");
+            }
+            throw new CustomException(502, "AI 가 응답하지 않았습니다. 회의록 직접 쓰기로 넣어 주세요.");
+        }
+
+        JsonNode root = readJson(answer);
+        if (root == null) {
+            throw new CustomException(422, "회의록으로 읽어내지 못했습니다. 내용을 조금 더 자세히 적어 주세요.");
+        }
+        Map<String, Object> note = toNote(root.get("note"), input);
+        if (note == null) {
+            throw new CustomException(422, "회의 제목과 날짜를 찾지 못했습니다. 언제 한 회의인지 적어 주세요.");
+        }
+
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("success", true);
+        result.put("note", note);
+        result.put("drafts", readDraftList(root.get("schedules"), input));
+        result.put("model", model);
+        return result;
     }
 
     /* ───────── 프롬프트 ───────── */
@@ -151,30 +207,68 @@ public class ScheduleParseService {
                 """.formatted(today, weekday, weekday, MAX_DRAFTS);
     }
 
+    /** 장문 회의 내용 → 회의록 1건 + 일정 여러 건. */
+    private String meetingSystemPrompt() {
+        LocalDate today = LocalDate.now(SEOUL);
+        String weekday = today.getDayOfWeek().getDisplayName(TextStyle.FULL, Locale.KOREAN);
+        return """
+                너는 한국 회사의 회의록 정리 보조다. 직원이 붙여 넣은 글에서 회의록과 할 일을 뽑아 JSON 으로만 답한다.
+
+                오늘은 %s (%s) 이고 시간대는 한국(Asia/Seoul) 이다.
+                "내일", "다음 주 금요일", "금주 중" 같은 말은 오늘을 기준으로 실제 날짜로 바꿔라.
+                요일을 계산할 때는 반드시 오늘 요일(%s)부터 세어라.
+                글이 메일이면 "어제 진행된 회의" 같은 표현이 나온다. 회의 날짜와 메일 쓴 날짜를 섞지 마라.
+
+                답은 아래 형식의 JSON 객체 하나뿐이어야 한다. 설명, 인사말, 코드블록 표시를 붙이지 마라.
+
+                {"note":{"meetingDate":"YYYY-MM-DD","startTime":"HH:mm","title":"...","attendees":"...","summary":"...","content":"...","decisions":"..."},
+                 "schedules":[{"scheduleDate":"YYYY-MM-DD","startTime":"HH:mm","title":"...","detail":"...","category":"...","counterpart":"...","location":"..."}]}
+
+                회의록(note) 규칙:
+                - title 은 반드시 채운다. 40자 안쪽으로, 누구와 무엇을 논의했는지 알 수 있게.
+                - meetingDate 를 알 수 없으면 비워라. 지어내지 마라.
+                - attendees 는 참석자. 이름과 소속을 아는 만큼만.
+                - summary 는 3줄 안쪽 요약.
+                - content 는 원문을 항목별로 정리한 것. 내용을 빼먹지 마라. 없는 말을 넣지도 마라.
+                - decisions 는 확정된 결정사항만. 아직 논의 중인 것은 넣지 마라. 없으면 비워라.
+
+                할 일(schedules) 규칙:
+                - 앞으로 해야 할 일만 뽑아라. 이미 끝난 일은 넣지 마라.
+                - scheduleDate 와 title 은 반드시 채운다. 날짜를 전혀 알 수 없는 할 일은 빼라.
+                - title 은 30자 안쪽. 누가 보든 무엇을 하는지 알게.
+                - 상대가 해 오기로 한 일은 title 앞에 "[회신 대기] " 를 붙여라.
+                - detail 에는 금액, 수량, 조건처럼 title 에 안 들어간 내용을 적어라.
+                - category 는 다음 중 하나만 쓴다.
+                  MEETING(회의), VISIT(방문), CALL(통화), DEADLINE(마감·제출), SHIPPING(발송·출고), REPORT(보고·회신대기), ETC(그 외)
+                - 최대 %d 개. 할 일이 없으면 "schedules":[] 로 답하라.
+                """.formatted(today, weekday, weekday, MAX_DRAFTS);
+    }
+
     /* ───────── 응답 해석 ───────── */
 
     /** 모델이 코드블록이나 군말을 붙여도 JSON 부분만 떼어낸다. */
-    private List<Map<String, Object>> readDrafts(String answer, String original) {
-        List<Map<String, Object>> drafts = new ArrayList<>();
+    /** 모델이 코드블록이나 군말을 붙여도 JSON 부분만 떼어낸다. 못 읽으면 null. */
+    private JsonNode readJson(String answer) {
         if (answer == null || answer.isBlank()) {
-            return drafts;
+            return null;
         }
         String json = answer.trim();
         int open = json.indexOf('{');
         int close = json.lastIndexOf('}');
         if (open < 0 || close <= open) {
-            return drafts;
+            return null;
         }
-        json = json.substring(open, close + 1);
-
-        JsonNode root;
         try {
-            root = objectMapper.readTree(json);
+            return objectMapper.readTree(json.substring(open, close + 1));
         } catch (Exception e) {
-            log.warn("일정 해석 JSON 파싱 실패: {}", e.getMessage());
-            return drafts;
+            log.warn("AI 응답 JSON 파싱 실패: {}", e.getMessage());
+            return null;
         }
-        JsonNode list = root.get("drafts");
+    }
+
+    /** 배열 노드를 일정 초안 목록으로 바꾼다. 성하지 않은 것은 버린다. */
+    private List<Map<String, Object>> readDraftList(JsonNode list, String original) {
+        List<Map<String, Object>> drafts = new ArrayList<>();
         if (list == null || !list.isArray()) {
             return drafts;
         }
@@ -189,6 +283,44 @@ public class ScheduleParseService {
         }
         return drafts;
     }
+
+    private List<Map<String, Object>> readDrafts(String answer, String original) {
+        JsonNode root = readJson(answer);
+        return root == null ? new ArrayList<>() : readDraftList(root.get("drafts"), original);
+    }
+
+    /** 회의록 초안. 제목이 없으면 쓸 수 없는 것으로 보고 null 을 돌려준다. */
+    private Map<String, Object> toNote(JsonNode node, String original) {
+        if (node == null || !node.isObject()) {
+            return null;
+        }
+        String title = str(node, "title");
+        if (title == null) {
+            return null;
+        }
+        String date = str(node, "meetingDate");
+        String meetingDate = LocalDate.now(SEOUL).toString();
+        if (date != null) {
+            try {
+                meetingDate = LocalDate.parse(date).toString();
+            } catch (RuntimeException ignored) {
+                // 날짜를 못 읽으면 오늘로 두고 사람이 화면에서 고치게 한다.
+            }
+        }
+
+        Map<String, Object> note = new LinkedHashMap<>();
+        note.put("meetingDate", meetingDate);
+        note.put("title", cut(title, 300));
+        putIfPresent(note, "startTime", time(node, "startTime"));
+        putIfPresent(note, "attendees", cut(str(node, "attendees"), 500));
+        putIfPresent(note, "summary", str(node, "summary"));
+        putIfPresent(note, "decisions", str(node, "decisions"));
+        // 본문은 AI 가 정리한 것이 있으면 그것을, 없으면 원문을 그대로 남긴다.
+        String content = str(node, "content");
+        note.put("content", content == null ? original : content);
+        return note;
+    }
+
 
     /** 날짜와 제목이 성한 것만 초안으로 인정한다. */
     private Map<String, Object> toDraft(JsonNode node, String original) {

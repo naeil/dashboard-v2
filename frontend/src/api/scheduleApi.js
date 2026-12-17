@@ -33,6 +33,10 @@ export const getMeetingNotes = (from, to, companyId = 1) =>
 export const getMeetingNote = (id, companyId = 1) =>
   api.get(`${BASE}/meetings/${id}`, { params: { companyId } })
 
+// 장문 회의 내용을 회의록 + 일정 초안으로 쪼개 받아온다. 저장은 안 된다.
+export const parseMeeting = (text, companyId = 1) =>
+  api.post(`${BASE}/meetings/parse`, { text }, { params: { companyId }, timeout: 130000 })
+
 export const createMeetingNote = (payload, companyId = 1) =>
   api.post(`${BASE}/meetings`, payload, { params: { companyId } })
 

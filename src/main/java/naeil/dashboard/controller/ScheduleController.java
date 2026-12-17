@@ -136,6 +136,21 @@ public class ScheduleController {
         return ResponseEntity.ok(scheduleService.getMeetingNote(companyId, id, viewer(request)));
     }
 
+    /**
+     * 장문 회의 내용을 회의록 1건 + 일정 여러 건으로 쪼개 돌려준다. 저장하지 않는다.
+     * 사람이 확인한 뒤 POST /meetings 와 POST / 로 등록해야 들어간다.
+     */
+    @PostMapping("/meetings/parse")
+    public ResponseEntity<Map<String, Object>> parseMeeting(
+            HttpServletRequest request,
+            @RequestParam(defaultValue = "1") Long companyId,
+            @RequestBody Map<String, Object> body) {
+        viewer(request); // 로그인 확인만 한다.
+        Object text = body == null ? null : body.get("text");
+        return ResponseEntity.ok(
+                scheduleParseService.parseMeeting(companyId, text == null ? null : String.valueOf(text)));
+    }
+
     @PostMapping("/meetings")
     public ResponseEntity<MeetingNote> createMeetingNote(
             HttpServletRequest request,
